@@ -15,10 +15,7 @@ if [ -e .env ]; then
 fi
 
 umask 077
-db_password=$(openssl rand -hex 24)
-billing_db_password=$(openssl rand -hex 24)
-notification_db_password=$(openssl rand -hex 24)
-patient_db_password=$(openssl rand -hex 24)
+new_password() { openssl rand -hex 24; }
 jwt_private_key=$(openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 2>/dev/null | grep -v -- '-----' | tr -d '\n')
 cat > .env <<EOF
 API_DOMAIN=$1
@@ -26,10 +23,12 @@ SITE_ORIGIN=${2%/}
 DEMO_ENABLED=true
 IMAGES=ghcr.io/rahulwagadre
 VERSION=
-DB_PASSWORD=$db_password
-BILLING_DB_PASSWORD=$billing_db_password
-NOTIFICATION_DB_PASSWORD=$notification_db_password
-PATIENT_DB_PASSWORD=$patient_db_password
+POSTGRES_PASSWORD=$(new_password)
+IDENTITY_DB_PASSWORD=$(new_password)
+SCHEDULING_DB_PASSWORD=$(new_password)
+BILLING_DB_PASSWORD=$(new_password)
+NOTIFICATION_DB_PASSWORD=$(new_password)
+PATIENT_DB_PASSWORD=$(new_password)
 JWT_PRIVATE_KEY=$jwt_private_key
 EOF
 echo "Created deploy/.env. It holds secrets: never commit or share it."

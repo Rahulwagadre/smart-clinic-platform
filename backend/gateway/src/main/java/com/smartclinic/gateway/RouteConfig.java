@@ -14,7 +14,7 @@ import static org.springframework.cloud.gateway.server.mvc.handler.GatewayRouter
 import static org.springframework.cloud.gateway.server.mvc.handler.HandlerFunctions.http;
 import static org.springframework.cloud.gateway.server.mvc.predicate.GatewayRequestPredicates.path;
 
-/** Decides which service answers a request. Paths outside /api, such as the public key, are not reachable. */
+/** Decides which service answers a request. Paths that are not listed, such as the public key, are not reachable. */
 @Configuration
 public class RouteConfig {
 
@@ -22,12 +22,15 @@ public class RouteConfig {
     RouterFunction<ServerResponse> routes(@Value("${app.services.notification}") String notificationUrl,
                                           @Value("${app.services.billing}") String billingUrl,
                                           @Value("${app.services.patient}") String patientUrl,
-                                          @Value("${app.services.api}") String apiUrl) {
-        // The first match wins.
+                                          @Value("${app.services.identity}") String identityUrl,
+                                          @Value("${app.services.scheduling}") String schedulingUrl) {
         return forward("notification", notificationUrl, "/api/v1/notifications", "/api/v1/notifications/**")
                 .and(forward("billing", billingUrl, "/api/v1/invoices", "/api/v1/invoices/**"))
                 .and(forward("patient", patientUrl, "/api/v1/patients", "/api/v1/patients/**", "/api/v1/visits/**"))
-                .and(forward("api", apiUrl, "/api/**"));
+                .and(forward("identity", identityUrl, "/api/v1/auth/**", "/api/v1/clinics", "/api/v1/me", "/api/v1/staff",
+                        "/api/v1/staff/**"))
+                .and(forward("scheduling", schedulingUrl, "/api/v1/appointments", "/api/v1/appointments/**",
+                        "/api/v1/clinic-settings", "/api/v1/doctors", "/api/v1/doctors/**"));
     }
 
     private static RouterFunction<ServerResponse> forward(String name, String url, String... paths) {

@@ -8,8 +8,8 @@ cd "$(dirname "$0")"
 
 trap 'kill 0' INT TERM EXIT
 export DEMO_ENABLED=true
-for service in smart-clinic-api billing-service patient-service notification-service gateway; do
-    java -jar "backend/$service/target/$service-0.0.1-SNAPSHOT.jar" &
+for service in identity-service scheduling-service billing-service patient-service notification-service gateway; do
+    java -Xmx256m -jar "backend/$service/target/$service-0.0.1-SNAPSHOT.jar" &
 done
 cd frontend/smart-clinic-ui
 npm run dev

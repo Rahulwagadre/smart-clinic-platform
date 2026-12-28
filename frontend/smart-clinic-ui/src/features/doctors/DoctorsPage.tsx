@@ -4,7 +4,11 @@ import { formatMoney } from "../../app/format";
 import { ErrorMessage, Loading, PageTitle, Table } from "../../components/ui";
 
 function DoctorsPage() {
-  const { data: doctors, error } = api.useDoctorsQuery();
+  const { data: doctors, error } = api.useDoctorsQuery(undefined, {
+    refetchOnMountOrArgChange: true,
+    pollingInterval: 5_000,
+    skipPollingIfUnfocused: true,
+  });
 
   return (
     <>

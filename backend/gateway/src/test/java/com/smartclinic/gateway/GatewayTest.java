@@ -22,7 +22,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class GatewayTest {
 
-    private static final HttpServer API = echo("api");
+    private static final HttpServer SCHEDULING = echo("scheduling");
+    private static final HttpServer IDENTITY = echo("identity");
     private static final HttpServer BILLING = echo("billing");
     private static final HttpServer PATIENT = echo("patient");
     private static final HttpServer NOTIFICATION = echo("notification");
@@ -34,7 +35,8 @@ class GatewayTest {
 
     @DynamicPropertySource
     static void services(DynamicPropertyRegistry registry) {
-        registry.add("app.services.api", () -> "http://localhost:" + API.getAddress().getPort());
+        registry.add("app.services.scheduling", () -> "http://localhost:" + SCHEDULING.getAddress().getPort());
+        registry.add("app.services.identity", () -> "http://localhost:" + IDENTITY.getAddress().getPort());
         registry.add("app.services.billing", () -> "http://localhost:" + BILLING.getAddress().getPort());
         registry.add("app.services.patient", () -> "http://localhost:" + PATIENT.getAddress().getPort());
         registry.add("app.services.notification", () -> "http://localhost:" + NOTIFICATION.getAddress().getPort());
@@ -42,7 +44,8 @@ class GatewayTest {
 
     @AfterAll
     static void stop() {
-        API.stop(0);
+        SCHEDULING.stop(0);
+        IDENTITY.stop(0);
         BILLING.stop(0);
         PATIENT.stop(0);
         NOTIFICATION.stop(0);
@@ -57,7 +60,9 @@ class GatewayTest {
         assertThat(send(to("/api/v1/patients?query=Asha%20P").POST(HttpRequest.BodyPublishers.ofString("body"))).body())
                 .startsWith("patient POST /api/v1/patients?query=Asha%20P body ");
         assertThat(send(to("/api/v1/visits/queue")).body()).startsWith("patient GET /api/v1/visits/queue ");
-        assertThat(send(to("/api/v1/doctors")).body()).startsWith("api GET /api/v1/doctors ");
+        assertThat(send(to("/api/v1/doctors")).body()).startsWith("scheduling GET /api/v1/doctors ");
+        assertThat(send(to("/api/v1/me")).body()).startsWith("identity GET /api/v1/me ");
+        assertThat(send(to("/api/v1/auth/demo-accounts")).body()).startsWith("identity GET ");
     }
 
     @Test
@@ -77,6 +82,7 @@ class GatewayTest {
     @Test
     void internalPathsAreClosed() throws Exception {
         assertThat(send(to("/oauth2/jwks")).statusCode()).isEqualTo(404);
+        assertThat(send(to("/api/v1/unknown")).statusCode()).isEqualTo(404);
         assertThat(send(to("/health")).body()).isEqualTo("OK");
     }
 

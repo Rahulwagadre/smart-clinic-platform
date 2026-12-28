@@ -13,13 +13,6 @@ spring:
       # A gateway mostly waits for other services. Virtual threads make waiting cheap.
       enabled: true
 
-  security:
-    oauth2:
-      resourceserver:
-        jwt:
-          issuer-uri: smart-clinic
-          jwk-set-uri: ${JWKS_URL:http://localhost:8081/oauth2/jwks}
-
 server:
   port: ${PORT:8080}
 
@@ -28,8 +21,10 @@ logging:
     correlation: "[%X{requestId:-}] "
 
 app:
+  jwks-url: ${JWKS_URL:http://localhost:8085/oauth2/jwks}
   services:
-    api: ${API_URL:http://localhost:8081}
+    scheduling: ${SCHEDULING_URL:http://localhost:8081}
+    identity: ${IDENTITY_URL:http://localhost:8085}
     billing: ${BILLING_URL:http://localhost:8083}
     patient: ${PATIENT_URL:http://localhost:8084}
     notification: ${NOTIFICATION_URL:http://localhost:8082}

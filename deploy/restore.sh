@@ -5,12 +5,12 @@ set -eu
 cd "$(dirname "$0")"
 
 time=${1:?Usage: ./restore.sh <time>. Backups: docker compose exec backup ls /backups}
-for name in smart_clinic billing notification patient; do
+for name in identity scheduling billing notification patient; do
     docker compose exec -T backup test -f "/backups/${name}_$time.dump" || { echo "No backup of $name at $time" >&2; exit 1; }
 done
 
-docker compose stop api billing notification patient
-for name in smart_clinic billing notification patient; do
+docker compose stop identity scheduling billing notification patient
+for name in identity scheduling billing notification patient; do
     # Each database belongs to the login of the same name.
     docker compose exec -T backup sh -c "
         dropdb $name && createdb --owner=$name $name &&

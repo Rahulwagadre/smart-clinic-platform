@@ -1,0 +1,82 @@
+spring:
+  application:
+    name: scheduling-service
+
+  # Defaults match docker-compose.yml for local development. Every deployed environment sets its own values.
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/smart_clinic}
+    username: ${DB_USERNAME:postgres}
+    password: ${DB_PASSWORD:postgres}
+
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+
+  kafka:
+    bootstrap-servers: ${KAFKA_SERVERS:localhost:9092}
+    consumer:
+      group-id: scheduling-service
+      # A new service starts with the oldest event that Kafka still has.
+      auto-offset-reset: earliest
+    producer:
+      # Give up quickly when Kafka is down. The outbox tries again.
+      properties:
+        max.block.ms: 5000
+        request.timeout.ms: 5000
+        delivery.timeout.ms: 10000
+
+  cloud:
+    openfeign:
+      client:
+        config:
+          patient-service:
+            connect-timeout: 1000
+            read-timeout: 2000
+
+resilience4j:
+  retry:
+    instances:
+      patient-service:
+        max-attempts: 2
+        wait-duration: 100ms
+        # A clear "no" from the service, such as 404, is an answer and not a failure.
+        ignore-exceptions:
+          - feign.FeignException$FeignClientException
+          - io.github.resilience4j.circuitbreaker.CallNotPermittedException
+  circuitbreaker:
+    instances:
+      patient-service:
+        sliding-window-size: 10
+        minimum-number-of-calls: 5
+        failure-rate-threshold: 50
+        wait-duration-in-open-state: 15s
+        ignore-exceptions:
+          - feign.FeignException$FeignClientException
+
+server:
+  port: ${PORT:8081}
+
+logging:
+  pattern:
+    correlation: "[%X{requestId:-}] "
+
+app:
+  jwks-url: ${JWKS_URL:http://localhost:8085/oauth2/jwks}
+  services:
+    patient: ${PATIENT_URL:http://localhost:8084}
+  outbox:
+    enabled: true
+  demo:
+    # Adds two sample clinics that anyone can enter without a password. Their data is reset every night.
+    enabled: ${DEMO_ENABLED:false}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
