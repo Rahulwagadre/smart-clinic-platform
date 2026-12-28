@@ -148,20 +148,21 @@ jobs:
           register() { send /clinics "{\"clinicName\": \"Test\", \"email\": \"$1\", \"password\": \"Password123\", \"phone\": \"9000000000\"}"; }
           login() { send /auth/login "{\"email\": \"$1\", \"password\": \"Password123\"}"; }
           notifications() { docker compose exec -T postgres psql --username notification --dbname notification --tuples-only --no-align --command "$1"; }
+          expect() { if [ "$2" != "$3" ]; then echo "$1: expected $2 but got $3"; exit 1; fi; }
           marker=00000000-0000-0000-0000-000000000001
 
-          test "$(register before@example.com)" = 201
+          expect "Register before" 201 "$(register before@example.com)"
           notifications "INSERT INTO processed_events (event_id) VALUES ('$marker')"
           docker compose exec -T backup sh /scripts/backup.sh now
-          test "$(register after@example.com)" = 201
+          expect "Register after" 201 "$(register after@example.com)"
           notifications "DELETE FROM processed_events WHERE event_id = '$marker'"
 
           backup=$(docker compose exec -T backup ls /backups | sed -n 's/^notification_\(.*\).dump$/\1/p' | tail -1)
           ./restore.sh "$backup"
 
-          test "$(login before@example.com)" = 200
-          test "$(login after@example.com)" = 401
-          test "$(notifications "SELECT count(*) FROM processed_events WHERE event_id = '$marker'")" = 1
+          expect "Login of a clinic from before the backup" 200 "$(login before@example.com)"
+          expect "Login of a clinic from after the backup" 401 "$(login after@example.com)"
+          expect "Restored notification rows" 1 "$(notifications "SELECT count(*) FROM processed_events WHERE event_id = '$marker'")"
 
       - name: A broken version is rolled back
         run: |

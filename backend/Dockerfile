@@ -5,4 +5,5 @@ ARG MODULE
 WORKDIR /app
 COPY ${MODULE}/target/${MODULE}-*.jar app.jar
 USER 1000
-ENTRYPOINT ["java", "-XX:MaxRAMPercentage=60", "-jar", "app.jar"]
+# Containers can swap addresses when they restart, so an address is remembered for 1 second instead of 30.
+ENTRYPOINT ["java", "-XX:MaxRAMPercentage=60", "-Dsun.net.inetaddr.ttl=1", "-jar", "app.jar"]
