@@ -11,7 +11,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import java.time.Clock;
 import java.time.LocalDate;
-import java.time.LocalTime;
+import java.time.LocalDateTime;
 
 @Service
 public class ClinicSettingsService {
@@ -54,19 +54,21 @@ public class ClinicSettingsService {
         return repository.findByClinicId(CurrentUser.get().clinicId()).orElseGet(ClinicSettings::new);
     }
 
+    /** The time on the clinic's wall clock. Every call asks the database, so do not call it in a loop. */
+    LocalDateTime now() {
+        return now(current());
+    }
+
     LocalDate today() {
-        return LocalDate.now(clock.withZone(current().getZone()));
+        return now().toLocalDate();
     }
 
-    LocalTime now() {
-        return LocalTime.now(clock.withZone(current().getZone()));
-    }
-
-    LocalDate lastBookingDate() {
-        return today().plusDays(BOOKING_DAYS);
+    private LocalDateTime now(ClinicSettings settings) {
+        return LocalDateTime.now(clock.withZone(settings.getZone()));
     }
 
     private ClinicSettingsResponse toResponse(ClinicSettings settings) {
-        return ClinicSettingsResponse.from(settings, today(), lastBookingDate());
+        LocalDate today = now(settings).toLocalDate();
+        return ClinicSettingsResponse.from(settings, today, today.plusDays(BOOKING_DAYS));
     }
 }
