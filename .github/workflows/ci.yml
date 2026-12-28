@@ -133,15 +133,31 @@ jobs:
       - name: Alerts survive a stopped notification service and a stopped Kafka
         run: deploy/test/alerts-survive-outages.sh https://localhost
 
+      # Uses its own clinics, because the demo clinics are reset whenever the API starts.
       - name: A backup can be restored
         working-directory: deploy
         run: |
+          send() {
+            curl --silent --insecure --output /dev/null --write-out '%{http_code}' \
+              --header 'Content-Type: application/json' --data "$2" "https://localhost/api/v1$1"
+          }
+          register() { send /clinics "{\"clinicName\": \"Test\", \"email\": \"$1\", \"password\": \"Password123\", \"phone\": \"9000000000\"}"; }
+          login() { send /auth/login "{\"email\": \"$1\", \"password\": \"Password123\"}"; }
+          notifications() { docker compose exec -T postgres psql --username notification --dbname notification --tuples-only --no-align --command "$1"; }
+          marker=00000000-0000-0000-0000-000000000001
+
+          test "$(register before@example.com)" = 201
+          notifications "INSERT INTO processed_events (event_id) VALUES ('$marker')"
           docker compose exec -T backup sh /scripts/backup.sh now
+          test "$(register after@example.com)" = 201
+          notifications "DELETE FROM processed_events WHERE event_id = '$marker'"
+
           backup=$(docker compose exec -T backup ls /backups | sed -n 's/^notification_\(.*\).dump$/\1/p' | tail -1)
           ./restore.sh "$backup"
-          test "$(curl --silent --insecure https://localhost/api/v1/auth/demo-accounts | jq length)" = 6
-          docker compose exec -T postgres psql --username notification --dbname notification --tuples-only \
-            --command "SELECT 'kept' FROM notifications WHERE text LIKE '%Kafka Outage%'" | grep kept
+
+          test "$(login before@example.com)" = 200
+          test "$(login after@example.com)" = 401
+          test "$(notifications "SELECT count(*) FROM processed_events WHERE event_id = '$marker'")" = 1
 
       - name: A broken version is rolled back
         run: |
