@@ -2,14 +2,23 @@ package com.smartclinic;
 
 import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpMethod;
+import org.springframework.security.oauth2.jwt.JwtClaimsSet;
+import org.springframework.security.oauth2.jwt.JwtEncoder;
+import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
+
+import java.time.Instant;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 class StaffTest extends ApiTest {
+
+    @Autowired
+    JwtEncoder jwtEncoder;
 
     @Test
     void newDoctorAppearsInSchedulingAndMustChangeThePassword() throws Exception {
@@ -47,6 +56,19 @@ class StaffTest extends ApiTest {
         mvc.perform(MockMvcRequestBuilders.post("/api/v1/auth/logout").cookie(cookie)).andExpect(status().isNoContent());
         refresh(cookie).andExpect(status().isUnauthorized()).andExpect(jsonPath("$.code").value("SESSION_ENDED"));
         mvc.perform(MockMvcRequestBuilders.post("/api/v1/auth/refresh")).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void anExpiredTokenCanStillBeRenewed() throws Exception {
+        Cookie cookie = refreshCookie(newClinic().email());
+        String expired = "Bearer " + jwtEncoder.encode(JwtEncoderParameters.from(JwtClaimsSet.builder()
+                .issuer("smart-clinic").subject("user").expiresAt(Instant.now().minusSeconds(3600)).build())).getTokenValue();
+
+        get("/me", expired.substring(7)).andExpect(status().isUnauthorized());
+        mvc.perform(MockMvcRequestBuilders.post("/api/v1/auth/refresh").cookie(cookie).header("Authorization", expired))
+                .andExpect(status().isOk());
+        mvc.perform(MockMvcRequestBuilders.post("/api/v1/auth/logout").cookie(cookie).header("Authorization", expired))
+                .andExpect(status().isNoContent());
     }
 
     @Test
