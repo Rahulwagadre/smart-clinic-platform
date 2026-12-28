@@ -86,7 +86,6 @@ class MigrationTest {
         migrateTo("latest");
 
         assertThat(count("patient.visits WHERE status = 'OPEN' AND doctor_user_id IS NOT NULL")).isEqualTo(1);
-        assertThat(count("billing.patient_refs WHERE name = 'Asha'")).isEqualTo(1);
     }
 
     private void createDatabase() {

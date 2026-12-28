@@ -1,5 +1,6 @@
 package com.smartclinic;
 
+import com.jayway.jsonpath.JsonPath;
 import com.smartclinic.demo.DemoData;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -8,9 +9,12 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.ResultActions;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.LocalDate;
-import java.time.YearMonth;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -34,14 +38,23 @@ class DemoTest extends ApiTest {
         get("/me", admin).andExpect(jsonPath("$.demo").value(true));
         get("/appointments/summary?date=" + today(), admin)
                 .andExpect(jsonPath("$.CHECKED_IN").value(2)).andExpect(jsonPath("$.BOOKED").value(5));
-        Double revenue = read(get("/invoices/summary?timezone=Asia/Kolkata&month=" + YearMonth.from(today()), admin), "$.revenue");
-        assertThat(revenue).isPositive();
-
-        get("/invoices?status=DRAFT", login("Sunrise Family Clinic", "RECEPTIONIST")).andExpect(jsonPath("$.total").value(2));
         String doctor = login("Sunrise Family Clinic", "DOCTOR");
         get("/visits/queue", doctor).andExpect(jsonPath("$.length()").value(2));
         String patient = read(get("/patients?query=Diya", doctor), "$.items[0].id");
         get("/patients/" + patient + "/visits", doctor).andExpect(jsonPath("$[0].prescription.length()").value(1));
+    }
+
+    /** Billing builds the demo invoices from these messages. */
+    @Test
+    void demoInvoicesMatchTheContract() throws Exception {
+        Set<String> contract = JsonPath.<Map<String, Object>>read(
+                Files.readString(Path.of("../event-contracts/DemoInvoice.json")), "$").keySet();
+
+        List<String> payloads = jdbc.queryForList(
+                "SELECT payload FROM outbox_events WHERE event_type = 'DemoInvoice'", String.class);
+
+        assertThat(payloads).hasSizeGreaterThan(200).allSatisfy(payload ->
+                assertThat(JsonPath.<Map<String, Object>>read(payload, "$").keySet()).isEqualTo(contract));
     }
 
     @Test
@@ -83,7 +96,7 @@ class DemoTest extends ApiTest {
     void theResetKnowsEveryTableWithClinicData() throws Exception {
         List<String> tables = jdbc.queryForList("""
                 SELECT table_schema || '.' || table_name FROM information_schema.columns
-                WHERE column_name = 'clinic_id' AND table_schema IN ('identity', 'scheduling', 'patient', 'billing')
+                WHERE column_name = 'clinic_id' AND table_schema IN ('identity', 'scheduling', 'patient')
                 """, String.class);
         String script = new String(getClass().getResourceAsStream("/demo/reset-demo-clinics.sql").readAllBytes());
         assertThat(tables).isNotEmpty().allSatisfy(table -> assertThat(script).contains("DELETE FROM " + table + " "));

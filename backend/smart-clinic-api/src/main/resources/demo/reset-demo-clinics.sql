@@ -38,18 +38,11 @@ DECLARE
     appt UUID;
     slot UUID;
     visit UUID;
-    invoice UUID;
     starts TIME;
     moment TIMESTAMPTZ;
-    invoice_number BIGINT;
     extra NUMERIC;
     paid BOOLEAN;
 BEGIN
-    DELETE FROM billing.payments WHERE clinic_id = ANY (demo_clinics);
-    DELETE FROM billing.invoice_items WHERE clinic_id = ANY (demo_clinics);
-    DELETE FROM billing.invoices WHERE clinic_id = ANY (demo_clinics);
-    DELETE FROM billing.invoice_counters WHERE clinic_id = ANY (demo_clinics);
-    DELETE FROM billing.patient_refs WHERE clinic_id = ANY (demo_clinics);
     DELETE FROM patient.prescription_items WHERE clinic_id = ANY (demo_clinics);
     DELETE FROM patient.visits WHERE clinic_id = ANY (demo_clinics);
     DELETE FROM patient.patients WHERE clinic_id = ANY (demo_clinics);
@@ -68,9 +61,8 @@ BEGIN
         clinic := demo_clinics[c];
         admin_user := pg_temp.demo_id('admin-' || c);
         desk_user := pg_temp.demo_id('desk-' || c);
-        invoice_number := 0;
 
-        -- The notification service deletes the clinic's alerts, then creates new ones from the events below.
+        -- The other services delete the clinic's invoices and alerts, then create new ones from the events below.
         -- All of them share one key, so Kafka keeps them in order.
         INSERT INTO outbox_events (topic, event_type, event_key, clinic_id, payload)
         VALUES ('demo.events', 'DemoClinicReset', clinic, clinic, '{}');
@@ -115,8 +107,6 @@ BEGIN
                     CASE n WHEN 2 THEN 'Penicillin' WHEN 5 THEN 'Peanuts' WHEN 9 THEN 'Sulfa drugs' END,
                     desk_user, now() - n * INTERVAL '4 days', now());
             INSERT INTO scheduling.patient_refs (id, clinic_id, name, phone)
-            VALUES (patient, clinic, patient_names[n], '00000000' || lpad(n::text, 2, '0'));
-            INSERT INTO billing.patient_refs (id, clinic_id, name, phone)
             VALUES (patient, clinic, patient_names[n], '00000000' || lpad(n::text, 2, '0'));
         END LOOP;
 
@@ -209,34 +199,18 @@ BEGIN
                     -- One older invoice and one of today are still to be paid.
                     paid := NOT (days_ago IN (0, 2) AND doctor = 1 AND n = 2);
                     extra := CASE WHEN counter % 4 = 0 THEN 250 ELSE 0 END;
-                    invoice := gen_random_uuid();
-                    invoice_number := invoice_number + 1;
-                    INSERT INTO billing.invoices (id, clinic_id, appointment_id, number, patient_id, doctor_name, visit_date, status, total,
-                                                  version, created_by, created_at, updated_at)
-                    VALUES (invoice, clinic, appt, invoice_number, patient, doctor_names[doctor], visit_day,
-                            CASE WHEN paid THEN 'PAID' ELSE 'DRAFT' END, fees[doctor] + extra, 0, doctor_user, moment, moment);
-                    INSERT INTO billing.invoice_items (id, clinic_id, invoice_id, position, description, amount)
-                    VALUES (gen_random_uuid(), clinic, invoice, 0, 'Consultation with ' || doctor_names[doctor], fees[doctor]);
-                    IF extra > 0 THEN
-                        INSERT INTO billing.invoice_items (id, clinic_id, invoice_id, position, description, amount)
-                        VALUES (gen_random_uuid(), clinic, invoice, 1, CASE c WHEN 1 THEN 'Blood test' ELSE 'Dental X-ray' END, extra);
-                    END IF;
-                    IF paid THEN
-                        INSERT INTO billing.payments (id, clinic_id, invoice_id, amount, method, received_by, received_at)
-                        VALUES (gen_random_uuid(), clinic, invoice, fees[doctor] + extra,
-                                (ARRAY['UPI', 'CASH', 'CARD'])[1 + counter % 3], desk_user, moment);
-                    END IF;
-
-                    IF days_ago = 0 THEN
-                        INSERT INTO outbox_events (topic, event_type, event_key, clinic_id, payload)
-                        SELECT 'demo.events', CASE WHEN paid THEN 'InvoicePaid' ELSE 'AppointmentCompleted' END, clinic, clinic,
-                               json_build_object('patientName', patient_names[who], 'invoiceId', invoice, 'number', invoice_number,
-                                                 'amount', (fees[doctor] + extra)::numeric(12, 2));
-                    END IF;
+                    INSERT INTO outbox_events (topic, event_type, event_key, clinic_id, payload)
+                    VALUES ('demo.events', 'DemoInvoice', clinic, clinic, json_build_object(
+                        'appointmentId', appt, 'patientId', patient, 'patientName', patient_names[who],
+                        'patientPhone', '00000000' || lpad(who::text, 2, '0'), 'doctorName', doctor_names[doctor],
+                        'date', visit_day, 'consultationFee', fees[doctor],
+                        'extraCharge', CASE WHEN extra > 0 THEN CASE c WHEN 1 THEN 'Blood test' ELSE 'Dental X-ray' END END,
+                        'extraAmount', extra, 'time', moment, 'receivedBy', desk_user,
+                        'paymentMethod', CASE WHEN paid THEN (ARRAY['UPI', 'CASH', 'CARD'])[1 + counter % 3] END,
+                        'sendAlert', days_ago = 0));
                 END LOOP;
             END LOOP;
         END LOOP;
-        INSERT INTO billing.invoice_counters (clinic_id, last_number) VALUES (clinic, invoice_number);
     END LOOP;
 END
 $$;

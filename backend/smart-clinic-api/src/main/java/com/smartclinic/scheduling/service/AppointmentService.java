@@ -123,8 +123,8 @@ public class AppointmentService {
         appointment.complete();
         events.publishEvent(new AppointmentCompleted(appointment.getId(), appointment.getClinicId(),
                 appointment.getPatient().getId(), appointment.getPatient().getName(),
-                appointment.getDoctor().getName(), appointment.getAppointmentDate(),
-                appointment.getConsultationFee()));
+                appointment.getPatient().getPhone(), appointment.getDoctor().getName(),
+                appointment.getAppointmentDate(), appointment.getConsultationFee()));
     }
 
     /** Every status is present, with 0 when there is none. */

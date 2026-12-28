@@ -3,6 +3,8 @@ package com.smartclinic;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import java.time.YearMonth;
+
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 class VisitTest extends ApiTest {
@@ -55,7 +57,7 @@ class VisitTest extends ApiTest {
         post("/visits/" + visit.visitId() + "/complete", visit.doctor().token(), null)
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("DIAGNOSIS_MISSING"));
-        get("/invoices", clinic.token()).andExpect(jsonPath("$.total").value(0));
+        get("/appointments?date=" + MONDAY, clinic.token()).andExpect(jsonPath("$[0].status").value("CHECKED_IN"));
     }
 
     @Test
@@ -66,7 +68,7 @@ class VisitTest extends ApiTest {
         put(path, other, VISIT_NOTE).andExpect(status().isNotFound());
         post(path + "/complete", other, null).andExpect(status().isNotFound());
 
-        completeVisit(clinic, visit);
+        completeVisit(visit);
 
         get(path, other).andExpect(status().isOk());
         get("/patients/" + visit.patientId() + "/visits", other)
@@ -91,5 +93,22 @@ class VisitTest extends ApiTest {
                 """)
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.fieldErrors.length()").value(4));
+    }
+
+    @Test
+    void theDashboardCountsTheDayAndTheMonth() throws Exception {
+        completeVisit(visit);
+        checkIn(clinic, visit.doctor(), visit.doctorId(), visit.patientId(), "09:30");
+        String receptionist = newStaff(clinic, "RECEPTIONIST").token();
+        String month = "?timezone=Asia/Kolkata&month=" + YearMonth.now(TestClock.CLINIC_ZONE);
+
+        get("/appointments/summary?date=" + MONDAY, clinic.token())
+                .andExpect(jsonPath("$.COMPLETED").value(1))
+                .andExpect(jsonPath("$.CHECKED_IN").value(1))
+                .andExpect(jsonPath("$.BOOKED").value(0));
+        get("/patients/summary" + month, clinic.token()).andExpect(jsonPath("$.newPatients").value(1));
+        get("/patients/summary?month=now&timezone=Mars", clinic.token()).andExpect(status().isBadRequest());
+        get("/patients/summary" + month, receptionist).andExpect(status().isForbidden());
+        get("/appointments/summary?date=" + MONDAY, receptionist).andExpect(status().isForbidden());
     }
 }

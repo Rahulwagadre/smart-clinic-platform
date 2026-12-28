@@ -23,6 +23,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class GatewayTest {
 
     private static final HttpServer API = echo("api");
+    private static final HttpServer BILLING = echo("billing");
     private static final HttpServer NOTIFICATION = echo("notification");
 
     @LocalServerPort
@@ -33,12 +34,14 @@ class GatewayTest {
     @DynamicPropertySource
     static void services(DynamicPropertyRegistry registry) {
         registry.add("app.services.api", () -> "http://localhost:" + API.getAddress().getPort());
+        registry.add("app.services.billing", () -> "http://localhost:" + BILLING.getAddress().getPort());
         registry.add("app.services.notification", () -> "http://localhost:" + NOTIFICATION.getAddress().getPort());
     }
 
     @AfterAll
     static void stop() {
         API.stop(0);
+        BILLING.stop(0);
         NOTIFICATION.stop(0);
     }
 
@@ -47,6 +50,7 @@ class GatewayTest {
         assertThat(send(to("/api/v1/notifications")).body()).startsWith("notification GET /api/v1/notifications ");
         assertThat(send(to("/api/v1/notifications/1/read").POST(HttpRequest.BodyPublishers.noBody())).body())
                 .startsWith("notification POST /api/v1/notifications/1/read ");
+        assertThat(send(to("/api/v1/invoices?page=1")).body()).startsWith("billing GET /api/v1/invoices?page=1 ");
         assertThat(send(to("/api/v1/patients?query=Asha%20P").POST(HttpRequest.BodyPublishers.ofString("body"))).body())
                 .startsWith("api POST /api/v1/patients?query=Asha%20P body ");
     }

@@ -1,0 +1,5 @@
+spring:
+  datasource:
+    url: ${TEST_DB_URL:jdbc:postgresql://localhost:5432/smart_clinic_billing_test}
+  kafka:
+    bootstrap-servers: ${spring.embedded.kafka.brokers}

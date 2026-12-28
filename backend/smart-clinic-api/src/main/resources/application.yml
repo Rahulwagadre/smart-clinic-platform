@@ -34,6 +34,8 @@ logging:
     correlation: "[%X{requestId:-}] "
 
 app:
+  outbox:
+    enabled: true
   jwt:
     # RSA private key in PKCS#8 PEM format. When empty, a temporary key is created at startup,
     # so logins stop working after a restart. Always set it outside local development.

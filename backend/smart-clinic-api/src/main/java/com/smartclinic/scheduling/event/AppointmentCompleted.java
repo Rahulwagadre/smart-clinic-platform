@@ -5,5 +5,5 @@ import java.time.LocalDate;
 import java.util.UUID;
 
 public record AppointmentCompleted(UUID appointmentId, UUID clinicId, UUID patientId, String patientName,
-                                   String doctorName, LocalDate date, BigDecimal consultationFee) {
+                                   String patientPhone, String doctorName, LocalDate date, BigDecimal consultationFee) {
 }

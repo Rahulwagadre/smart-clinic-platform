@@ -1,0 +1,15 @@
+{
+  "appointmentId": "00000000-0000-0000-0000-0000000000a1",
+  "patientId": "00000000-0000-0000-0000-0000000000b1",
+  "patientName": "Asha",
+  "patientPhone": "9000000002",
+  "doctorName": "Dr Rao",
+  "date": "2026-01-07",
+  "consultationFee": 500.50,
+  "extraCharge": "Blood test",
+  "extraAmount": 250,
+  "time": "2026-01-07T03:30:00+00:00",
+  "receivedBy": "00000000-0000-0000-0000-0000000000d1",
+  "paymentMethod": "UPI",
+  "sendAlert": true
+}
