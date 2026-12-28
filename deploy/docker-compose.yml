@@ -1,0 +1,76 @@
+# The whole backend on one server. Values come from .env, which setup.sh creates.
+name: smart-clinic
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: smart_clinic
+      POSTGRES_USER: smart_clinic
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Run setup.sh first}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "smart_clinic", "-d", "smart_clinic"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  api:
+    image: ${API_IMAGE:?Run update.sh with an image}
+    restart: unless-stopped
+    mem_limit: 768m
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/smart_clinic
+      DB_USERNAME: smart_clinic
+      DB_PASSWORD: ${DB_PASSWORD}
+      JWT_PRIVATE_KEY: ${JWT_PRIVATE_KEY:?Run setup.sh first}
+      CORS_ALLOWED_ORIGINS: ${SITE_ORIGIN:?Run setup.sh first}
+      DEMO_ENABLED: ${DEMO_ENABLED:-false}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/health"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 20s
+
+  # Gets and renews the HTTPS certificate by itself.
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    environment:
+      API_DOMAIN: ${API_DOMAIN:?Run setup.sh first}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./caddy:/etc/caddy:ro
+      - caddy-data:/data
+    depends_on:
+      api:
+        condition: service_healthy
+
+  backup:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      PGHOST: postgres
+      PGUSER: smart_clinic
+      PGDATABASE: smart_clinic
+      PGPASSWORD: ${DB_PASSWORD}
+    volumes:
+      - ./backup:/scripts:ro
+      - backups:/backups
+    entrypoint: ["sh", "/scripts/backup.sh"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+volumes:
+  postgres-data:
+  caddy-data:
+  backups:

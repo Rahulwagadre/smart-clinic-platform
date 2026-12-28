@@ -2,7 +2,7 @@
 
 A web app where each clinic registers as its own tenant and runs its appointments, visits and billing online.
 
-**Status:** in development. Clinic registration, staff logins, doctor schedules and leave, patients, booking, check-in, visit notes, prescriptions, invoices, alerts and the admin dashboard work today. A public demo comes next.
+**Status:** in development. Clinic registration, staff logins, doctor schedules and leave, patients, booking, check-in, visit notes, prescriptions, invoices, alerts and the admin dashboard work today. The public demo is ready to deploy and gets its link here once it is live.
 
 ## Run it on your computer
 
@@ -21,6 +21,8 @@ cd frontend/smart-clinic-ui
 npm install
 npm run dev
 ```
+
+To try the sample clinics with one click, start the API with `DEMO_ENABLED=true`.
 
 ## Run the tests
 
@@ -45,6 +47,7 @@ The defaults suit local development. Set these on any server:
 | `REFRESH_TOKEN_TTL` | How long a login lasts (default `7d`) |
 | `SECURE_COOKIE` | Send the login cookie only over HTTPS (default `true`). Set `false` only for local work in Safari. |
 | `CORS_ALLOWED_ORIGINS` | Website addresses allowed to call the API |
+| `DEMO_ENABLED` | Adds two sample clinics that anyone can enter without a password. They are reset at every start and every night (default `false`). |
 
 ## How the code is organised
 
@@ -59,3 +62,7 @@ Booking changes the slot from open to booked in one database statement that only
 ## How clinics are kept apart
 
 The clinic ID comes only from the signed login token, never from a URL or request body. Hibernate adds it to every query on tenant tables, and the database refuses a slot or appointment that mixes two clinics. `TenantIsolationTest` tries to cross that line on every endpoint.
+
+## Going live
+
+[deploy/README.md](deploy/README.md) explains how the app runs for free on Oracle Cloud and Cloudflare Pages, with HTTPS, nightly backups and automatic releases from `main`.

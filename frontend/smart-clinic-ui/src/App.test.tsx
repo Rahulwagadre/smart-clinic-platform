@@ -7,7 +7,7 @@ import type { Appointment, Invoice, Role, Session, Visit } from "./app/types";
 
 const session = (role: Role = "CLINIC_ADMIN", mustChangePassword = false): Session => ({
   token: "token",
-  user: { userId: "u1", name: "Asha", email: "admin@example.com", role, clinicId: "c1", clinicName: "City Clinic", mustChangePassword },
+  user: { userId: "u1", name: "Asha", email: "admin@example.com", role, clinicId: "c1", clinicName: "City Clinic", mustChangePassword, demo: false },
 });
 const settings = {
   slotDurationMinutes: 30, bufferTimeMinutes: 0, timezone: "Asia/Kolkata", today: "2030-01-07", lastBookingDate: "2030-01-21",
@@ -33,7 +33,10 @@ const invoice: Invoice = {
 type Reply = { status?: number; body?: unknown };
 type Handler = Reply | ((request: Request) => Reply | Promise<Reply>);
 
-const defaults: Record<string, Handler> = { "GET /notifications": { body: { unread: 0, items: [] } } };
+const defaults: Record<string, Handler> = {
+  "GET /notifications": { body: { unread: 0, items: [] } },
+  "GET /auth/demo-accounts": { body: [] },
+};
 
 /** Starts the app with a fake API. Keys look like "GET /doctors". Anything not listed answers 404. */
 function start(handlers: Record<string, Handler>, path = "/") {
@@ -74,6 +77,30 @@ describe("login", () => {
 
     await userEvent.click(screen.getByRole("button", { name: "Log out" }));
     expect(await screen.findByRole("heading", { name: "Log in" })).toBeVisible();
+  });
+
+  it("enters a sample clinic with one click", async () => {
+    let userId: unknown;
+    const demo = session("DOCTOR");
+    demo.user.demo = true;
+    start({
+      ...loggedIn("DOCTOR"),
+      ...loggedOut,
+      "GET /visits/queue": { body: [] },
+      "GET /auth/demo-accounts": { body: [
+        { userId: "u1", clinicName: "City Clinic", role: "CLINIC_ADMIN" },
+        { userId: "u2", clinicName: "City Clinic", role: "DOCTOR" },
+      ] },
+      "POST /auth/demo-login": async (request) => {
+        ({ userId } = await request.json());
+        return { body: demo };
+      },
+    }, "/login");
+
+    await userEvent.click(await screen.findByRole("button", { name: "Doctor at City Clinic" }));
+    expect(await screen.findByRole("heading", { name: "Waiting patients" })).toBeVisible();
+    expect(screen.getByText(/shared by all visitors/)).toBeVisible();
+    expect(userId).toBe("u2");
   });
 
   it("shows why a login failed", async () => {

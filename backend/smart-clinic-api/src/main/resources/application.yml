@@ -28,6 +28,9 @@ app:
     ttl: ${REFRESH_TOKEN_TTL:7d}
     # Chrome, Edge and Firefox accept secure cookies on http://localhost. For Safari, set this to false locally.
     secure-cookie: ${SECURE_COOKIE:true}
+  demo:
+    # Adds two sample clinics that anyone can enter without a password. Their data is reset every night.
+    enabled: ${DEMO_ENABLED:false}
   cors:
     allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173}
 

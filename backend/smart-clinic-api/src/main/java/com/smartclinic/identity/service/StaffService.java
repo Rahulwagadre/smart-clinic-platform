@@ -73,7 +73,7 @@ public class StaffService {
 
     @Transactional
     public StaffResponse update(UUID id, UpdateStaffRequest request) {
-        User user = find(id);
+        User user = findChangeable(id);
         user.setName(request.name().trim());
         user.setActive(request.active());
         if (!request.active()) {
@@ -86,7 +86,7 @@ public class StaffService {
 
     @Transactional
     public StaffPasswordResponse resetPassword(UUID id) {
-        User user = find(id);
+        User user = findChangeable(id);
         String temporaryPassword = temporaryPassword();
         user.setPassword(passwordEncoder.encode(temporaryPassword));
         user.setMustChangePassword(true);
@@ -94,10 +94,15 @@ public class StaffService {
         return new StaffPasswordResponse(StaffResponse.from(user), temporaryPassword);
     }
 
-    private User find(UUID id) {
-        return userRepository.findByIdAndClinicIdAndRoleNotAndDeletedAtIsNull(
+    /** Visitors share the sample logins, so one visitor must not lock out the others. */
+    private User findChangeable(UUID id) {
+        User user = userRepository.findByIdAndClinicIdAndRoleNotAndDeletedAtIsNull(
                         id, CurrentUser.get().clinicId(), Role.CLINIC_ADMIN)
                 .orElseThrow(() -> ApiException.notFound("Staff member not found"));
+        if (user.isDemo()) {
+            throw ApiException.conflict("DEMO_LOGIN", "The shared demo logins can't be changed. Add your own staff member to try this.");
+        }
+        return user;
     }
 
     private User newUser(Clinic clinic, String name, String email, String rawPassword, Role role) {

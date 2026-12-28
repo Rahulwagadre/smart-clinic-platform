@@ -44,6 +44,11 @@ function Layout() {
           </div>
         </div>
       </header>
+      {user.demo && (
+        <p className="bg-amber-100 px-4 py-2 text-center text-sm text-amber-950 print:hidden">
+          Demo clinic, shared by all visitors. Please don't enter real patient details. It starts afresh every night.
+        </p>
+      )}
       <main className="mx-auto max-w-6xl px-4 py-6"><Outlet /></main>
     </>
   );

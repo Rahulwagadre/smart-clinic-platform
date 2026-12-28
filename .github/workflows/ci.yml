@@ -114,3 +114,54 @@ jobs:
         with:
           name: demo-run
           path: frontend/smart-clinic-ui/test-results
+
+  server:
+    name: Server setup starts and restores a backup
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+
+      - name: Build the image
+        working-directory: backend/smart-clinic-api
+        run: |
+          mvn --batch-mode -DskipTests package
+          docker build --tag smart-clinic-api:ci .
+
+      - name: Start everything as on the real server
+        run: |
+          deploy/setup.sh localhost https://clinic.example
+          deploy/update.sh smart-clinic-api:ci
+
+      - name: Only the API is reachable, over HTTPS
+        run: |
+          curl --fail --silent --show-error --insecure --retry 10 --retry-all-errors https://localhost/health
+          test "$(curl --silent --insecure https://localhost/api/v1/auth/demo-accounts | jq length)" = 6
+          test "$(curl --silent --insecure --output /dev/null --write-out '%{http_code}' https://localhost/actuator/info)" = 404
+
+      - name: A backup can be restored
+        working-directory: deploy
+        run: |
+          docker compose exec -T backup sh /scripts/backup.sh now
+          docker compose stop api
+          docker compose exec -T backup sh -c '
+            dropdb smart_clinic && createdb smart_clinic &&
+            pg_restore --exit-on-error --dbname=smart_clinic "$(ls /backups/*.dump | tail -1)"'
+          docker compose up --detach --wait
+          test "$(curl --silent --insecure https://localhost/api/v1/auth/demo-accounts | jq length)" = 6
+
+      - name: A broken version is rolled back
+        run: |
+          docker tag postgres:16-alpine broken:ci
+          if deploy/update.sh broken:ci; then exit 1; fi
+          curl --fail --silent --show-error --insecure https://localhost/health
+
+      - if: failure()
+        working-directory: deploy
+        run: docker compose logs --tail 100

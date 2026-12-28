@@ -37,6 +37,10 @@ public class User {
     @Column(nullable = false)
     private boolean mustChangePassword;
 
+    /** One of the shared sample logins. Set only by the demo data. */
+    @Column(nullable = false, updatable = false)
+    private boolean demo;
+
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
     private LocalDateTime deletedAt;
@@ -126,6 +130,10 @@ public class User {
 
     public void setMustChangePassword(boolean mustChangePassword) {
         this.mustChangePassword = mustChangePassword;
+    }
+
+    public boolean isDemo() {
+        return demo;
     }
 
     public LocalDateTime getCreatedAt() {

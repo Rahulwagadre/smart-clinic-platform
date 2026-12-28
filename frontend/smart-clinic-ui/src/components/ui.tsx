@@ -72,9 +72,10 @@ export function Loading() {
 }
 
 /** A centred page for logged-out screens. */
-export function SmallPage({ title, children }: { title: string; children: ReactNode }) {
+export function SmallPage({ title, intro, children }: { title: string; intro?: ReactNode; children: ReactNode }) {
   return (
-    <main className="mx-auto mt-16 w-full max-w-md px-4">
+    <main className="mx-auto mt-16 w-full max-w-md px-4 pb-8">
+      {intro}
       <Card className="space-y-4">
         <h1>{title}</h1>
         {children}

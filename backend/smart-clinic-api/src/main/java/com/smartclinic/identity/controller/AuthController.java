@@ -2,6 +2,8 @@ package com.smartclinic.identity.controller;
 
 import com.smartclinic.common.exception.ApiException;
 import com.smartclinic.identity.dto.ChangePasswordRequest;
+import com.smartclinic.identity.dto.DemoAccountResponse;
+import com.smartclinic.identity.dto.DemoLoginRequest;
 import com.smartclinic.identity.dto.LoginRequest;
 import com.smartclinic.identity.dto.LoginResponse;
 import com.smartclinic.identity.dto.MeResponse;
@@ -18,6 +20,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import java.time.Duration;
+import java.util.List;
 
 @RestController
 @RequestMapping("/api/v1")
@@ -40,6 +43,16 @@ public class AuthController {
     @PostMapping("/auth/login")
     public ResponseEntity<LoginResponse> login(@Valid @RequestBody LoginRequest request) {
         return withCookie(authService.login(request));
+    }
+
+    @GetMapping("/auth/demo-accounts")
+    public List<DemoAccountResponse> demoAccounts() {
+        return authService.demoAccounts();
+    }
+
+    @PostMapping("/auth/demo-login")
+    public ResponseEntity<LoginResponse> demoLogin(@Valid @RequestBody DemoLoginRequest request) {
+        return withCookie(authService.demoLogin(request.userId()));
     }
 
     @PostMapping("/auth/refresh")
