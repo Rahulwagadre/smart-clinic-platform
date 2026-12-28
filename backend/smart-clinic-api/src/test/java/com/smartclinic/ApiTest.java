@@ -176,11 +176,9 @@ abstract class ApiTest {
         return new TestVisit(doctor, doctorId, patientId, appointmentId, visitIds.getFirst());
     }
 
-    /** Ends the visit and returns the ID of the invoice that appears. */
-    String completeVisit(TestClinic clinic, TestVisit visit) throws Exception {
+    void completeVisit(TestVisit visit) throws Exception {
         put("/visits/" + visit.visitId(), visit.doctor().token(), VISIT_NOTE).andExpect(status().isOk());
         post("/visits/" + visit.visitId() + "/complete", visit.doctor().token(), null).andExpect(status().isOk());
-        return read(get("/invoices", clinic.token()).andExpect(status().isOk()), "$.items[0].id");
     }
 
     ResultActions slots(TestClinic clinic, String doctorId, LocalDate date) throws Exception {

@@ -68,7 +68,7 @@ class NotificationTest {
         for (String type : List.of("AppointmentBooked", "AppointmentMoved", "AppointmentCancelled", "AppointmentCheckedIn")) {
             send("appointment.events", type, UUID.randomUUID());
         }
-        send("appointment.events", "AppointmentCompleted", UUID.randomUUID());
+        send("billing.events", "InvoiceDrafted", UUID.randomUUID());
         send("billing.events", "InvoicePaid", UUID.randomUUID());
         waitForAlerts(7);
 
@@ -85,10 +85,10 @@ class NotificationTest {
         UUID eventId = UUID.randomUUID();
         send("appointment.events", "AppointmentCheckedIn", eventId);
         send("appointment.events", "AppointmentCheckedIn", eventId);
-        send("appointment.events", "AppointmentCompleted", UUID.randomUUID());
+        send("appointment.events", "AppointmentCancelled", UUID.randomUUID());
         waitForAlerts(2);
 
-        assertThat(texts(DOCTOR, "DOCTOR")).containsExactly("Asha has arrived");
+        assertThat(texts(DOCTOR, "DOCTOR")).containsExactlyInAnyOrder("Asha has arrived", "Cancelled: Asha, 7 Jan at 09:00");
     }
 
     @Test

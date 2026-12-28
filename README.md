@@ -22,6 +22,7 @@ Then open http://localhost:5173. The script builds everything, starts all parts 
 | Gateway | `backend/gateway` | 8080 |
 | Main API | `backend/smart-clinic-api` | 8081 |
 | Notification service | `backend/notification-service` | 8082 |
+| Billing service | `backend/billing-service` | 8083 |
 
 To work on one service, start it from your IDE and leave the others running.
 
@@ -44,8 +45,8 @@ The defaults suit local development. Set these on any server:
 | --- | --- |
 | `DB_URL`, `DB_USERNAME`, `DB_PASSWORD` | PostgreSQL connection, one database per service |
 | `KAFKA_SERVERS` | Kafka address |
-| `JWKS_URL` | Where the gateway and the notification service get the public key that checks logins |
-| `API_URL`, `NOTIFICATION_URL` | Where the gateway finds the services |
+| `JWKS_URL` | Where the gateway and the other services get the public key that checks logins |
+| `API_URL`, `BILLING_URL`, `NOTIFICATION_URL` | Where the gateway finds the services |
 | `JWT_PRIVATE_KEY` | Key that signs logins. Create one with `openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048`. Never commit it. |
 | `JWT_TTL` | How long an access token lasts (default `15m`). The website renews it by itself. |
 | `REFRESH_TOKEN_TTL` | How long a login lasts (default `7d`) |
@@ -58,18 +59,20 @@ The defaults suit local development. Set these on any server:
 The app is being split from one application into services, one at a time.
 
 - **Gateway:** the one address that browsers call. It turns away false tokens and sends each request to the right service.
-- **Main API:** still holds four modules: `identity` (clinics, staff, login), `scheduling` (settings, doctors, slots, appointments), `patient` (patients, visits, prescriptions) and `billing` (invoices, payments). Each has its own database schema, and other modules may only use its events. `ModuleBoundaryTest` fails the build when code crosses that line.
-- **Notification service:** turns events into alerts. It has its own database and never calls the main API for data.
-- **common:** a small library with the login check, the clinic filter and the error format.
+- **Main API:** still holds three modules: `identity` (clinics, staff, login), `scheduling` (settings, doctors, slots, appointments) and `patient` (patients, visits, prescriptions). Each has its own database schema, and other modules may only use its events. `ModuleBoundaryTest` fails the build when code crosses that line.
+- **Billing service:** drafts an invoice when a visit is completed, and records payments.
+- **Notification service:** turns events into alerts.
+- Both have their own database and keep a small copy of what they need, so they never have to ask the main API.
+- **common:** a small library with the login check, the clinic filter, the error format, and sending and receiving events.
 
 ## How events travel without getting lost
 
-1. The main API saves an event in the table `outbox_events`, in the same transaction as the change itself. A booking that fails leaves no event.
+1. A service saves an event in the table `outbox_events`, in the same transaction as the change itself. A booking that fails leaves no event.
 2. `OutboxPublisher` sends waiting events to Kafka and then deletes them. While Kafka is down they wait, and booking still works.
-3. The notification service saves the alert and the event ID together. An event that arrives twice gives one alert.
+3. The receiver saves its work and the event ID together. An event that arrives twice gives one invoice and one alert.
 4. An event that cannot be handled is tried three more times and then moved to a topic that ends in `-dlt`, so it does not hold up the others.
 
-The example messages in `backend/event-contracts` are checked by both sides, so a change that would break the other service fails a build. CI also stops the notification service and Kafka in turn, books appointments, and expects every alert afterwards.
+The example messages in `backend/event-contracts` are checked by both sides, so a change that would break the other service fails a build. CI also stops the notification service, Kafka and billing in turn, keeps booking and treating patients, and expects every alert and invoice afterwards.
 
 ## How double booking is prevented
 

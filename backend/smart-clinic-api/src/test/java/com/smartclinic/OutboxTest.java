@@ -19,16 +19,13 @@ class OutboxTest extends ApiTest {
     @Test
     void oneVisitLeavesItsEventsInOrder() throws Exception {
         TestClinic clinic = newClinic();
-        String invoiceId = completeVisit(clinic, checkedInVisit(clinic));
-        post("/invoices/" + invoiceId + "/payments", clinic.token(), """
-                {"method": "CASH", "amount": 500}
-                """).andExpect(status().isCreated());
+        completeVisit(checkedInVisit(clinic));
 
         assertThat(events(clinic, "event_type"))
-                .containsExactly("AppointmentBooked", "AppointmentCheckedIn", "AppointmentCompleted", "InvoicePaid");
+                .containsExactly("PatientSaved", "AppointmentBooked", "AppointmentCheckedIn", "AppointmentCompleted");
         assertThat(events(clinic, "topic"))
-                .containsExactly("appointment.events", "appointment.events", "appointment.events", "billing.events");
-        String booked = events(clinic, "payload").getFirst();
+                .containsExactly("patient.events", "appointment.events", "appointment.events", "appointment.events");
+        String booked = events(clinic, "payload").get(1);
         assertThat(JsonPath.<String>read(booked, "$.patientName")).isEqualTo("Asha");
     }
 
@@ -40,7 +37,7 @@ class OutboxTest extends ApiTest {
 
         inParallel(20, () -> book(clinic, slotId, patientId).andReturn());
 
-        assertThat(events(clinic, "event_type")).containsExactly("AppointmentBooked");
+        assertThat(events(clinic, "event_type")).containsExactly("PatientSaved", "AppointmentBooked");
     }
 
     private List<String> events(TestClinic clinic, String column) throws Exception {

@@ -54,7 +54,7 @@ Log out and in again, so that you can use Docker. `setup.sh` creates `deploy/.en
 | Variable | `DEPLOY_HOST` | `my-clinic.duckdns.org` |
 
 3. Merge `dev` into `main`. When the tests pass, the Release workflow builds the images and updates the server.
-4. The first release fails if the server may not download the images. On GitHub, open your profile > Packages. For `smart-clinic-api`, `notification-service` and `gateway`, open Package settings and make the package public. Then run the failed job again.
+4. The first release fails if the server may not download the images. On GitHub, open your profile > Packages. For `smart-clinic-api`, `billing-service`, `notification-service` and `gateway`, open Package settings and make the package public. Then run the failed job again.
 
 Open the website and try the demo buttons. Then tag the version: `git tag v1.0-monolith && git push origin v1.0-monolith`.
 
@@ -65,7 +65,7 @@ Run these in `smart-clinic-platform/deploy` on the server.
 | Task | Command |
 | --- | --- |
 | See if everything is healthy | `docker compose ps` |
-| Read a log | `docker compose logs --tail 100 api` (or `notification`, `gateway`, `kafka`) |
+| Read a log | `docker compose logs --tail 100 api` (or `billing`, `notification`, `gateway`, `kafka`) |
 | Follow one request through all services | `docker compose logs \| grep <request ID>` |
 | Go back to an older version | `./update.sh <commit>` |
 | Back up now | `docker compose exec backup sh /scripts/backup.sh now` |
