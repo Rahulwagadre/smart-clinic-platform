@@ -137,14 +137,11 @@ jobs:
         working-directory: deploy
         run: |
           docker compose exec -T backup sh /scripts/backup.sh now
-          docker compose stop api notification
-          docker compose exec -T backup sh -c '
-            for name in smart_clinic notification; do
-              dropdb $name && createdb $name &&
-              pg_restore --exit-on-error --dbname=$name "$(ls /backups/${name}_*.dump | tail -1)" || exit 1
-            done'
-          docker compose up --detach --wait
+          backup=$(docker compose exec -T backup ls /backups | sed -n 's/^notification_\(.*\).dump$/\1/p' | tail -1)
+          ./restore.sh "$backup"
           test "$(curl --silent --insecure https://localhost/api/v1/auth/demo-accounts | jq length)" = 6
+          docker compose exec -T postgres psql --username notification --dbname notification --tuples-only \
+            --command "SELECT 'kept' FROM notifications WHERE text LIKE '%Kafka Outage%'" | grep kept
 
       - name: A broken version is rolled back
         run: |

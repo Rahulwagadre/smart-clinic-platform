@@ -6,8 +6,9 @@ BACKUP_AT=85500 # 23:45, in seconds after midnight
 INDIA=19800     # 5 hours 30 minutes ahead of UTC
 
 backup() {
+    time=$(date -u +%Y-%m-%d_%H%M%S)
     for name in smart_clinic notification; do
-        file="/backups/${name}_$(date -u +%Y-%m-%d_%H%M%S).dump"
+        file="/backups/${name}_$time.dump"
         pg_dump --dbname="$name" --format=custom --file="$file.part" &&
             mv "$file.part" "$file" &&
             echo "Saved $file" || return 1

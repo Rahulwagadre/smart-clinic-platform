@@ -77,11 +77,9 @@ Backups run every night at 23:45 in India and are kept for 7 days. They are on t
 
 ### Restore a backup
 
-This replaces everything saved since the backup.
+This replaces everything saved since the backup. The time is the end of the backup's name.
 
 ```bash
-docker compose stop api notification
-docker compose exec backup sh -c 'dropdb smart_clinic && createdb smart_clinic && pg_restore --exit-on-error --dbname=smart_clinic /backups/<smart_clinic file>'
-docker compose exec backup sh -c 'dropdb notification && createdb notification && pg_restore --exit-on-error --dbname=notification /backups/<notification file>'
-docker compose up --detach --wait
+docker compose exec backup ls /backups
+./restore.sh 2026-12-28_181500
 ```
