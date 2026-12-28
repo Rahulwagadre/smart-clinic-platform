@@ -1,5 +1,7 @@
 package com.smartclinic.clinic.dto;
 
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 
@@ -8,12 +10,18 @@ import java.time.LocalTime;
 public class CreateClinicConfigurationRequest {
 
     @NotNull
+    @Min(5)
+    @Max(240)
     private Integer slotDurationMinutes;
 
     @NotNull
+    @Min(0)
+    @Max(120)
     private Integer bufferTimeMinutes;
 
     @NotNull
+    @Min(1)
+    @Max(1000)
     private Integer maxPatientsPerDay;
 
     @NotNull

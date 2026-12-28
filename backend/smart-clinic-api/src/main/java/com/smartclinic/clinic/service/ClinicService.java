@@ -1,5 +1,6 @@
 package com.smartclinic.clinic.service;
 
+import com.smartclinic.clinic.dto.ClinicResponse;
 import com.smartclinic.clinic.dto.CreateClinicRequest;
 import com.smartclinic.clinic.entity.Clinic;
 import com.smartclinic.clinic.repository.ClinicRepository;
@@ -20,7 +21,7 @@ public class ClinicService {
     }
 
     @Transactional
-    public Clinic createClinic(CreateClinicRequest request) {
+    public ClinicResponse createClinic(CreateClinicRequest request) {
 
         // 1. Create Clinic
         Clinic clinic = new Clinic();
@@ -37,6 +38,6 @@ public class ClinicService {
                 request.getPassword()
         );
 
-        return savedClinic;
+        return ClinicResponse.from(savedClinic);
     }
 }
