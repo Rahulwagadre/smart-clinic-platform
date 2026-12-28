@@ -1,0 +1,40 @@
+spring:
+  application:
+    name: patient-service
+  config:
+    import: classpath:monitoring.yml
+
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/smart_clinic_patient}
+    username: ${DB_USERNAME:postgres}
+    password: ${DB_PASSWORD:postgres}
+
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+
+  kafka:
+    bootstrap-servers: ${KAFKA_SERVERS:localhost:9092}
+    consumer:
+      group-id: patient-service
+      # A new service starts with the oldest event that Kafka still has.
+      auto-offset-reset: earliest
+    producer:
+      # Give up quickly when Kafka is down. The outbox tries again.
+      properties:
+        max.block.ms: 5000
+        request.timeout.ms: 5000
+        delivery.timeout.ms: 10000
+
+server:
+  port: ${PORT:8084}
+
+logging:
+  pattern:
+    correlation: "[%X{requestId:-}] "
+
+app:
+  jwks-url: ${JWKS_URL:http://localhost:8085/oauth2/jwks}
+  outbox:
+    enabled: true

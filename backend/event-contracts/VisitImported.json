@@ -1,0 +1,34 @@
+{
+  "id": "00000000-0000-0000-0000-0000000000e1",
+  "appointmentId": "00000000-0000-0000-0000-0000000000a1",
+  "patientId": "00000000-0000-0000-0000-0000000000b1",
+  "doctorUserId": "00000000-0000-0000-0000-0000000000d1",
+  "doctorName": "Dr Rao",
+  "date": "2026-01-07",
+  "startTime": "09:00:00",
+  "reason": "Fever",
+  "temperatureF": 101.2,
+  "bloodPressure": "120/80",
+  "pulse": 88,
+  "weightKg": 61.5,
+  "notes": "Fever for two days",
+  "diagnosis": "Viral fever",
+  "status": "COMPLETED",
+  "createdAt": "2026-01-07T03:30:00+00:00",
+  "prescription": [
+    {
+      "medicine": "Paracetamol 500 mg",
+      "dose": "1 tablet",
+      "frequency": "3 times a day",
+      "days": 3,
+      "instructions": "After food"
+    },
+    {
+      "medicine": "Rehydration salts",
+      "dose": null,
+      "frequency": null,
+      "days": null,
+      "instructions": null
+    }
+  ]
+}

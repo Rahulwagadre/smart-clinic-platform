@@ -1,0 +1,110 @@
+# Each alert is something a person has to act on. "description" is the first thing to try.
+# Tested in alerts-test.yml.
+groups:
+  - name: app
+    rules:
+      - alert: ServiceDown
+        expr: up{job="services"} == 0
+        for: 2m
+        annotations:
+          summary: The {{ $labels.service }} service is down
+          description: "See why: docker compose logs --tail 100 {{ $labels.service }}"
+
+      - alert: ManyErrors
+        expr: |
+          sum(rate(http_server_requests_seconds_count{service="gateway", uri=~"/api/.*", status=~"5.."}[5m]))
+            / sum(rate(http_server_requests_seconds_count{service="gateway", uri=~"/api/.*"}[5m])) > 0.05
+        for: 5m
+        annotations:
+          summary: '{{ $value | humanizePercentage }} of requests fail'
+          description: The dashboard shows which service answers with errors.
+
+      - alert: SlowAnswers
+        expr: |
+          histogram_quantile(0.95, sum by (le) (
+            rate(http_server_requests_seconds_bucket{service="gateway", uri=~"/api/.*"}[5m]))) > 1
+        for: 10m
+        annotations:
+          summary: 1 in 20 requests takes longer than {{ $value | humanizeDuration }}
+          description: The dashboard shows the slowest requests, and whether the database or the CPU is busy.
+
+      - alert: NoFreeDatabaseConnection
+        expr: hikaricp_connections_pending > 0
+        for: 2m
+        annotations:
+          summary: Requests of the {{ $labels.service }} service wait for a database connection
+          description: Look for slow requests on the dashboard. A slow query keeps its connection busy.
+
+      - alert: MemoryAlmostFull
+        expr: jvm_memory_usage_after_gc{pool="long-lived"} > 0.85
+        for: 10m
+        annotations:
+          summary: The {{ $labels.service }} service has used {{ $value | humanizePercentage }} of its memory
+          description: "It gets slow and then stops. For now, restart it: docker compose restart {{ $labels.service }}"
+
+  - name: events
+    rules:
+      - alert: EventsNotSent
+        expr: outbox_oldest_event_age_seconds > 60
+        for: 2m
+        annotations:
+          summary: Events of the {{ $labels.service }} service do not reach Kafka
+          description: "Nothing is lost, but alerts and invoices are late. See if Kafka runs: docker compose ps kafka"
+
+      - alert: EventsNotRead
+        expr: max by (service) (kafka_consumer_fetch_manager_records_lag) > 100
+        for: 5m
+        annotations:
+          summary: The {{ $labels.service }} service is {{ $value | humanize }} events behind
+          description: "It is slower than the others or stuck on one event: docker compose logs --tail 100 {{ $labels.service }}"
+
+      - alert: EventSetAside
+        expr: increase(events_dead_letters_total[1h]) > 0
+        annotations:
+          summary: The {{ $labels.service }} service could not handle an event
+          description: 'The event is kept in a topic that ends in "-dlt". The reason is in the log of the service.'
+
+  - name: server
+    rules:
+      - alert: DatabaseDown
+        expr: pg_up == 0
+        for: 1m
+        annotations:
+          summary: The database is down
+          description: "See why: docker compose logs --tail 100 postgres"
+
+      - alert: DiskAlmostFull
+        expr: node_filesystem_avail_bytes{mountpoint="/"} / node_filesystem_size_bytes{mountpoint="/"} < 0.15
+        for: 10m
+        annotations:
+          summary: Only {{ $value | humanizePercentage }} of the disk is free
+          description: "When it is full, the database stops. See what is big: docker system df"
+
+      - alert: ServerMemoryLow
+        expr: node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes < 0.1
+        for: 10m
+        annotations:
+          summary: Only {{ $value | humanizePercentage }} of the server's memory is free
+          description: "See what uses it: docker stats --no-stream"
+
+      - alert: BackupMissing
+        expr: time() - backup_last_success_timestamp_seconds > 26 * 3600
+        annotations:
+          summary: The last backup is {{ $value | humanizeDuration }} old
+          description: "Make one now: docker compose exec backup sh /scripts/backup.sh now"
+
+      # A new server has no backup yet. The first one is due within a day.
+      - alert: NoBackupYet
+        expr: absent(backup_last_success_timestamp_seconds)
+        for: 26h
+        annotations:
+          summary: There is no backup yet
+          description: "Make one now: docker compose exec backup sh /scripts/backup.sh now"
+
+      # Without its numbers, the alerts about the database or the server stay silent.
+      - alert: MonitoringBlind
+        expr: up{job!="services"} == 0
+        for: 10m
+        annotations:
+          summary: Monitoring gets no numbers about the {{ $labels.job }}
+          description: "See if all parts run: docker compose ps"

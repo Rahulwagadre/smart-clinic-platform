@@ -1,0 +1,52 @@
+spring:
+  application:
+    name: identity-service
+  config:
+    import: classpath:monitoring.yml
+
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/smart_clinic_identity}
+    username: ${DB_USERNAME:postgres}
+    password: ${DB_PASSWORD:postgres}
+
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+
+  flyway:
+    # Without this, PostgreSQL prefers a schema with the same name as the database login.
+    default-schema: public
+
+  kafka:
+    bootstrap-servers: ${KAFKA_SERVERS:localhost:9092}
+    producer:
+      # Give up quickly when Kafka is down. The outbox tries again.
+      properties:
+        max.block.ms: 5000
+        request.timeout.ms: 5000
+        delivery.timeout.ms: 10000
+
+server:
+  port: ${PORT:8085}
+
+logging:
+  pattern:
+    correlation: "[%X{requestId:-}] "
+
+app:
+  outbox:
+    enabled: true
+  jwt:
+    # RSA private key in PKCS#8 PEM format. When empty, a temporary key is created at startup,
+    # so logins stop working after a restart. Always set it outside local development.
+    private-key: ${JWT_PRIVATE_KEY:}
+    # Short, because a token cannot be taken back. The refresh token renews it.
+    ttl: ${JWT_TTL:15m}
+  refresh-token:
+    ttl: ${REFRESH_TOKEN_TTL:7d}
+    # Chrome, Edge and Firefox accept secure cookies on http://localhost. For Safari, set this to false locally.
+    secure-cookie: ${SECURE_COOKIE:true}
+  demo:
+    # Adds two sample clinics that anyone can enter without a password. Their data is reset every night.
+    enabled: ${DEMO_ENABLED:false}

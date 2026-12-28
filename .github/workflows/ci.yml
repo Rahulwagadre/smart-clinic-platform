@@ -1,0 +1,221 @@
+name: Smart Clinic CI
+
+on:
+  pull_request:
+    branches: [dev, main]
+  push:
+    branches: [dev, main]
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    name: Backend build and tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+
+      - name: Start the databases
+        run: docker compose up --detach --wait postgres && docker compose run --rm databases
+
+      - name: Build and test
+        working-directory: backend
+        run: mvn --batch-mode verify
+
+  frontend:
+    name: Frontend lint, tests and build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend/smart-clinic-ui
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/smart-clinic-ui/package-lock.json
+
+      - run: npm ci
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
+
+  demo:
+    name: Full demo run in a browser
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/smart-clinic-ui/package-lock.json
+
+      - name: Start the databases and Kafka
+        run: docker compose up --detach
+
+      - name: Build the services
+        working-directory: backend
+        run: mvn --batch-mode -DskipTests package
+
+      - name: Run the demo
+        working-directory: frontend/smart-clinic-ui
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+          npm run test:e2e
+
+      - name: Keep the recording of a failed run
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: demo-run
+          path: frontend/smart-clinic-ui/test-results
+
+  server:
+    name: Server setup starts, recovers and restores a backup
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+
+      - name: Build the images
+        working-directory: backend
+        run: |
+          mvn --batch-mode -DskipTests package
+          for module in identity-service scheduling-service billing-service patient-service notification-service gateway; do
+            docker build --build-arg "MODULE=$module" --tag "ci/$module:good" .
+            docker tag "ci/$module:good" "ci/$module:broken"
+          done
+          docker pull --quiet postgres:16-alpine
+          docker tag postgres:16-alpine ci/gateway:broken
+
+      - name: Start everything as on the real server
+        run: |
+          deploy/setup.sh localhost https://clinic.example
+          sed -i 's|^IMAGES=.*|IMAGES=ci|' deploy/.env
+          deploy/update.sh good
+
+      - name: Only the gateway is reachable, over HTTPS
+        run: |
+          curl --fail --silent --show-error --insecure --retry 10 --retry-all-errors https://localhost/health
+          for path in /actuator/info /actuator/prometheus /oauth2/jwks; do
+            test "$(curl --silent --insecure --output /dev/null --write-out '%{http_code}' https://localhost$path)" = 404
+          done
+
+      - name: A service cannot open the database of another
+        working-directory: deploy
+        run: |
+          for login in identity scheduling billing notification patient monitoring; do
+            for database in identity scheduling billing notification patient; do
+              if [ $login != $database ] && docker compose exec -T postgres psql --username $login --dbname $database --command 'SELECT 1'; then exit 1; fi
+            done
+          done
+
+      - name: Nothing is lost when one part after the other is down
+        run: deploy/test/survive-outages.sh https://localhost
+
+      # Short, because it checks that nothing is lost under load. Speed depends on the machine.
+      - name: Load test
+        env:
+          API: https://localhost
+          NODE_TLS_REJECT_UNAUTHORIZED: '0'
+        run: node load-test/booking.mjs 30 10
+
+      # Uses its own clinics, because the demo clinics are reset whenever the API starts.
+      - name: A backup can be restored
+        working-directory: deploy
+        run: |
+          send() {
+            curl --silent --insecure --output /dev/null --write-out '%{http_code}' \
+              --header 'Content-Type: application/json' --data "$2" "https://localhost/api/v1$1"
+          }
+          register() { send /clinics "{\"clinicName\": \"Test\", \"email\": \"$1\", \"password\": \"Password123\", \"phone\": \"9000000000\"}"; }
+          login() { send /auth/login "{\"email\": \"$1\", \"password\": \"Password123\"}"; }
+          notifications() { docker compose exec -T postgres psql --username notification --dbname notification --tuples-only --no-align --command "$1"; }
+          expect() { if [ "$2" != "$3" ]; then echo "$1: expected $2 but got $3"; exit 1; fi; }
+          marker=00000000-0000-0000-0000-000000000001
+
+          expect "Register before" 201 "$(register before@example.com)"
+          notifications "INSERT INTO processed_events (event_id) VALUES ('$marker')"
+          docker compose exec -T backup sh /scripts/backup.sh now
+          expect "Register after" 201 "$(register after@example.com)"
+          notifications "DELETE FROM processed_events WHERE event_id = '$marker'"
+
+          backup=$(docker compose exec -T backup ls /backups | sed -n 's/^notification_\(.*\).dump$/\1/p' | tail -1)
+          ./restore.sh "$backup"
+
+          expect "Login of a clinic from before the backup" 200 "$(login before@example.com)"
+          expect "Login of a clinic from after the backup" 401 "$(login after@example.com)"
+          expect "Restored notification rows" 1 "$(notifications "SELECT count(*) FROM processed_events WHERE event_id = '$marker'")"
+
+      - name: A broken version is rolled back
+        run: |
+          if deploy/update.sh broken; then exit 1; fi
+          curl --fail --silent --show-error --insecure https://localhost/health
+
+      - if: failure()
+        working-directory: deploy
+        run: docker compose logs --tail 100
+
+  monitoring:
+    name: Monitoring notices a stopped service
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Alerts fire when they should, and only then
+        run: |
+          docker run --rm --volume "$PWD/deploy/monitoring:/rules:ro" --workdir /rules \
+            --entrypoint promtool prom/prometheus:v3.13.7 test rules alerts-test.yml
+
+      - name: Start everything with one command
+        run: ./run-with-monitoring.sh
+
+      - name: Send alerts to a stand-in for Telegram
+        run: |
+          python3 deploy/test/fake-telegram.py 8099 > messages.txt &
+          sed -i -e 's|^TELEGRAM_BOT_TOKEN=.*|TELEGRAM_BOT_TOKEN=1:test|' -e 's|^TELEGRAM_CHAT_ID=.*|TELEGRAM_CHAT_ID=-1|' deploy/.env
+          echo "TELEGRAM_API=http://$(docker network inspect smart-clinic_default --format '{{(index .IPAM.Config 0).Gateway}}'):8099" >> deploy/.env
+          (cd deploy && docker compose up --detach alertmanager)
+          node load-test/booking.mjs 10 20
+          deploy/test/monitoring.sh "$PWD/messages.txt"
+
+      - name: Every panel of the dashboard shows something
+        if: always()
+        run: |
+          cd frontend/smart-clinic-ui
+          npm ci
+          npx playwright install --with-deps chromium
+          node ../../deploy/test/dashboard-picture.mjs "$PWD/dashboard.png"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: dashboard
+          path: frontend/smart-clinic-ui/dashboard.png
+
+      - if: failure()
+        run: cat messages.txt; cd deploy && docker compose ps --all && docker compose logs --tail 60

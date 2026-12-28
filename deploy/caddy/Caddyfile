@@ -1,0 +1,12 @@
+{$API_DOMAIN} {
+	encode gzip
+
+	# Only the gateway is public.
+	@public path /api/* /health
+	handle @public {
+		reverse_proxy gateway:8080
+	}
+	handle {
+		respond 404
+	}
+}

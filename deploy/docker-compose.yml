@@ -1,0 +1,273 @@
+# The whole backend on one server. Values come from .env, which setup.sh creates.
+name: smart-clinic
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Run setup.sh first}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  # Gives each service its own database and login, then stops.
+  databases:
+    image: postgres:16-alpine
+    environment:
+      PGHOST: postgres
+      PGUSER: postgres
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      IDENTITY_DB_PASSWORD: ${IDENTITY_DB_PASSWORD:?Run setup.sh first}
+      SCHEDULING_DB_PASSWORD: ${SCHEDULING_DB_PASSWORD:?Run setup.sh first}
+      BILLING_DB_PASSWORD: ${BILLING_DB_PASSWORD:?Run setup.sh first}
+      NOTIFICATION_DB_PASSWORD: ${NOTIFICATION_DB_PASSWORD:?Run setup.sh first}
+      PATIENT_DB_PASSWORD: ${PATIENT_DB_PASSWORD:?Run setup.sh first}
+      MONITORING_DB_PASSWORD: ${MONITORING_DB_PASSWORD:?Run setup.sh first}
+    volumes:
+      - ./postgres:/scripts:ro
+    entrypoint: ["sh", "/scripts/create-databases.sh"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  # Only the services on this server can reach it.
+  kafka:
+    image: apache/kafka:4.2.2
+    restart: unless-stopped
+    mem_limit: 1g
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@localhost:9093
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,CONTROLLER:PLAINTEXT
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+      KAFKA_HEAP_OPTS: -Xmx400m
+    volumes:
+      - kafka-data:/var/lib/kafka/data
+    healthcheck:
+      test: ["CMD", "nc", "-z", "localhost", "9092"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  # The only service that can create a login, because only it has the private key.
+  identity:
+    image: ${IMAGES:?}/identity-service:${VERSION:?Run update.sh with a version}
+    restart: unless-stopped
+    mem_limit: 512m
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/identity
+      DB_USERNAME: identity
+      DB_PASSWORD: ${IDENTITY_DB_PASSWORD}
+      KAFKA_SERVERS: kafka:9092
+      JWT_PRIVATE_KEY: ${JWT_PRIVATE_KEY:?Run setup.sh first}
+      DEMO_ENABLED: ${DEMO_ENABLED:-false}
+    depends_on: &needs-database
+      databases:
+        condition: service_completed_successfully
+      kafka:
+        condition: service_healthy
+    healthcheck: &health
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8085/health"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 20s
+
+  scheduling:
+    image: ${IMAGES}/scheduling-service:${VERSION}
+    restart: unless-stopped
+    mem_limit: 512m
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/scheduling
+      DB_USERNAME: scheduling
+      DB_PASSWORD: ${SCHEDULING_DB_PASSWORD}
+      KAFKA_SERVERS: kafka:9092
+      JWKS_URL: http://identity:8085/oauth2/jwks
+      PATIENT_URL: http://patient:8084
+      DEMO_ENABLED: ${DEMO_ENABLED:-false}
+    depends_on: *needs-database
+    healthcheck:
+      <<: *health
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8081/health"]
+
+  billing:
+    image: ${IMAGES}/billing-service:${VERSION}
+    restart: unless-stopped
+    mem_limit: 512m
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/billing
+      DB_USERNAME: billing
+      DB_PASSWORD: ${BILLING_DB_PASSWORD}
+      KAFKA_SERVERS: kafka:9092
+      JWKS_URL: http://identity:8085/oauth2/jwks
+    depends_on: *needs-database
+    healthcheck:
+      <<: *health
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8083/health"]
+
+  patient:
+    image: ${IMAGES}/patient-service:${VERSION}
+    restart: unless-stopped
+    mem_limit: 512m
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/patient
+      DB_USERNAME: patient
+      DB_PASSWORD: ${PATIENT_DB_PASSWORD}
+      KAFKA_SERVERS: kafka:9092
+      JWKS_URL: http://identity:8085/oauth2/jwks
+    depends_on: *needs-database
+    healthcheck:
+      <<: *health
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8084/health"]
+
+  notification:
+    image: ${IMAGES}/notification-service:${VERSION}
+    restart: unless-stopped
+    mem_limit: 512m
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/notification
+      DB_USERNAME: notification
+      DB_PASSWORD: ${NOTIFICATION_DB_PASSWORD}
+      KAFKA_SERVERS: kafka:9092
+      JWKS_URL: http://identity:8085/oauth2/jwks
+    depends_on: *needs-database
+    healthcheck:
+      <<: *health
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8082/health"]
+
+  gateway:
+    image: ${IMAGES}/gateway:${VERSION}
+    restart: unless-stopped
+    mem_limit: 384m
+    environment:
+      IDENTITY_URL: http://identity:8085
+      SCHEDULING_URL: http://scheduling:8081
+      BILLING_URL: http://billing:8083
+      PATIENT_URL: http://patient:8084
+      NOTIFICATION_URL: http://notification:8082
+      JWKS_URL: http://identity:8085/oauth2/jwks
+      CORS_ALLOWED_ORIGINS: ${SITE_ORIGIN:?Run setup.sh first}
+    healthcheck:
+      <<: *health
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/health"]
+
+  # Gets and renews the HTTPS certificate by itself.
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    environment:
+      API_DOMAIN: ${API_DOMAIN:?Run setup.sh first}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./caddy:/etc/caddy:ro
+      - caddy-data:/data
+    depends_on:
+      gateway:
+        condition: service_healthy
+
+  backup:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      PGHOST: postgres
+      PGUSER: postgres
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - ./backup:/scripts:ro
+      - backups:/backups
+      - backup-metrics:/metrics
+    entrypoint: ["sh", "/scripts/backup.sh"]
+    depends_on:
+      databases:
+        condition: service_completed_successfully
+
+  # Monitoring. update.sh starts these parts last, so a problem here never stops a release.
+  prometheus:
+    image: prom/prometheus:v3.13.7
+    restart: unless-stopped
+    mem_limit: 512m
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=30d
+      - --storage.tsdb.retention.size=2GB
+    volumes:
+      - ./monitoring:/etc/prometheus:ro
+      - prometheus-data:/prometheus
+
+  alertmanager:
+    image: prom/alertmanager:v0.35.1
+    restart: unless-stopped
+    mem_limit: 128m
+    environment:
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+      TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID:-}
+      TELEGRAM_API: ${TELEGRAM_API:-https://api.telegram.org}
+    volumes:
+      - ./monitoring:/scripts:ro
+      - alertmanager-data:/alertmanager
+    entrypoint: ["sh", "/scripts/alertmanager.sh"]
+
+  # Only reachable from the server itself, through an SSH tunnel. See README.md.
+  grafana:
+    image: grafana/grafana:13.4.0
+    restart: unless-stopped
+    mem_limit: 512m
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:?Run setup.sh first}
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /etc/grafana/dashboards/smart-clinic.json
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+    ports:
+      - "127.0.0.1:3000:3000"
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/etc/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+
+  # Reads the machine's CPU, memory and disk, and the time of the last backup.
+  node-exporter:
+    image: prom/node-exporter:v1.13.1
+    restart: unless-stopped
+    mem_limit: 64m
+    pid: host
+    command:
+      - --path.rootfs=/host
+      - --collector.textfile.directory=/metrics
+    volumes:
+      - /:/host:ro
+      - backup-metrics:/metrics:ro
+
+  postgres-exporter:
+    image: prometheuscommunity/postgres-exporter:v0.21.1
+    restart: unless-stopped
+    mem_limit: 64m
+    environment:
+      DATA_SOURCE_URI: postgres:5432/postgres?sslmode=disable
+      DATA_SOURCE_USER: monitoring
+      DATA_SOURCE_PASS: ${MONITORING_DB_PASSWORD}
+    depends_on:
+      databases:
+        condition: service_completed_successfully
+
+volumes:
+  postgres-data:
+  kafka-data:
+  caddy-data:
+  backups:
+  backup-metrics:
+  prometheus-data:
+  alertmanager-data:
+  grafana-data:
