@@ -203,7 +203,7 @@ jobs:
           node load-test/booking.mjs 10 20
           deploy/test/monitoring.sh "$PWD/messages.txt"
 
-      - name: Take a picture of the dashboard
+      - name: Every panel of the dashboard shows something
         if: always()
         run: |
           cd frontend/smart-clinic-ui

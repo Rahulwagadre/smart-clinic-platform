@@ -27,7 +27,7 @@ route:
   # One message for the same problem in several services.
   group_by: [alertname]
   group_wait: 15s
-  group_interval: 5m
+  group_interval: 1m
   repeat_interval: 12h
 EOF
 exec alertmanager --config.file=$config --storage.path=/alertmanager
