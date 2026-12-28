@@ -56,7 +56,23 @@ Log out and in again, so that you can use Docker. `setup.sh` creates `deploy/.en
 3. Merge `dev` into `main`. When the tests pass, the Release workflow builds the images and updates the server.
 4. The first release fails if the server may not download the images. On GitHub, open your profile > Packages. For `identity-service`, `scheduling-service`, `billing-service`, `patient-service`, `notification-service` and `gateway`, open Package settings and make the package public. Then run the failed job again.
 
+5. GitHub now also checks every 30 minutes that the server answers, and sends you an email when it does not. GitHub pauses such checks after 60 days without a change in the repo. The Actions page then shows a button to resume them.
+
 Open the website and try the demo buttons. Then tag the version: `git tag v1.0-monolith && git push origin v1.0-monolith`.
+
+## 5. Monitoring
+
+It starts by itself with each release. The dashboard is not open to the internet:
+
+1. On your own computer, open a tunnel: `ssh -L 3000:localhost:3000 ubuntu@my-clinic.duckdns.org`
+2. Open http://localhost:3000. The user is `admin`, and the password is `GRAFANA_PASSWORD` in `deploy/.env` on the server.
+
+To get alerts on your phone:
+
+1. In Telegram, write `/newbot` to **@BotFather** and follow the steps. You get a token.
+2. Send your new bot any message. Then open `https://api.telegram.org/bot<token>/getUpdates` in a browser and note the number after `"chat":{"id":`.
+3. In `deploy/.env` on the server, fill in `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID`.
+4. Run `docker compose up -d alertmanager` in `deploy`. For a test, run `docker compose stop notification`, wait 3 minutes for the message, and start it again with `docker compose start notification`.
 
 ## Everyday tasks
 
@@ -65,7 +81,7 @@ Run these in `smart-clinic-platform/deploy` on the server.
 | Task | Command |
 | --- | --- |
 | See if everything is healthy | `docker compose ps` |
-| Read a log | `docker compose logs --tail 100 scheduling` (or `identity`, `billing`, `patient`, `notification`, `gateway`, `kafka`) |
+| Read a log | `docker compose logs --tail 100 scheduling` (or `identity`, `billing`, `patient`, `notification`, `gateway`, `kafka`, `prometheus`, `alertmanager`, `grafana`) |
 | Follow one request through all services | `docker compose logs \| grep <request ID>` |
 | Go back to an older version | `./update.sh <commit>` |
 | Back up now | `docker compose exec backup sh /scripts/backup.sh now` |

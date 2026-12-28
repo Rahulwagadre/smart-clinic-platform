@@ -27,6 +27,7 @@ services:
       BILLING_DB_PASSWORD: ${BILLING_DB_PASSWORD:?Run setup.sh first}
       NOTIFICATION_DB_PASSWORD: ${NOTIFICATION_DB_PASSWORD:?Run setup.sh first}
       PATIENT_DB_PASSWORD: ${PATIENT_DB_PASSWORD:?Run setup.sh first}
+      MONITORING_DB_PASSWORD: ${MONITORING_DB_PASSWORD:?Run setup.sh first}
     volumes:
       - ./postgres:/scripts:ro
     entrypoint: ["sh", "/scripts/create-databases.sh"]
@@ -186,7 +187,77 @@ services:
     volumes:
       - ./backup:/scripts:ro
       - backups:/backups
+      - backup-metrics:/metrics
     entrypoint: ["sh", "/scripts/backup.sh"]
+    depends_on:
+      databases:
+        condition: service_completed_successfully
+
+  # Monitoring. update.sh starts these parts last, so a problem here never stops a release.
+  prometheus:
+    image: prom/prometheus:v3.13.7
+    restart: unless-stopped
+    mem_limit: 512m
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=30d
+      - --storage.tsdb.retention.size=2GB
+    volumes:
+      - ./monitoring:/etc/prometheus:ro
+      - prometheus-data:/prometheus
+
+  alertmanager:
+    image: prom/alertmanager:v0.35.1
+    restart: unless-stopped
+    mem_limit: 128m
+    environment:
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+      TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID:-}
+      TELEGRAM_API: ${TELEGRAM_API:-https://api.telegram.org}
+    volumes:
+      - ./monitoring:/scripts:ro
+      - alertmanager-data:/alertmanager
+    entrypoint: ["sh", "/scripts/alertmanager.sh"]
+
+  # Only reachable from the server itself, through an SSH tunnel. See README.md.
+  grafana:
+    image: grafana/grafana:13.4.0
+    restart: unless-stopped
+    mem_limit: 512m
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:?Run setup.sh first}
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /etc/grafana/dashboards/smart-clinic.json
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+    ports:
+      - "127.0.0.1:3000:3000"
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/etc/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+
+  # Reads the machine's CPU, memory and disk, and the time of the last backup.
+  node-exporter:
+    image: prom/node-exporter:v1.13.1
+    restart: unless-stopped
+    mem_limit: 64m
+    pid: host
+    command:
+      - --path.rootfs=/host
+      - --collector.textfile.directory=/metrics
+    volumes:
+      - /:/host:ro
+      - backup-metrics:/metrics:ro
+
+  postgres-exporter:
+    image: prometheuscommunity/postgres-exporter:v0.21.1
+    restart: unless-stopped
+    mem_limit: 64m
+    environment:
+      DATA_SOURCE_URI: postgres:5432/postgres?sslmode=disable
+      DATA_SOURCE_USER: monitoring
+      DATA_SOURCE_PASS: ${MONITORING_DB_PASSWORD}
     depends_on:
       databases:
         condition: service_completed_successfully
@@ -196,3 +267,7 @@ volumes:
   kafka-data:
   caddy-data:
   backups:
+  backup-metrics:
+  prometheus-data:
+  alertmanager-data:
+  grafana-data:

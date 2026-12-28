@@ -18,8 +18,9 @@ A web app where each clinic registers as its own tenant and runs its appointment
 - Alerts and invoices survive outages. CI stops Kafka and four of the services in turn to prove it. [How](docs/architecture.md#events-are-never-lost)
 - Tests in every service try to reach another clinic's data, and fail the build if one succeeds. [How](docs/architecture.md#clinics-are-kept-apart)
 - A load test found a page that was 12 times slower than it had to be. [What happened](docs/architecture.md#load-test)
+- Prometheus and Grafana watch every service, and CI proves that a stopped one is reported. [How](docs/architecture.md#monitoring)
 
-**Built with** Java 21, Spring Boot 4, Spring Cloud Gateway, OpenFeign, Resilience4j, Kafka, PostgreSQL, Hibernate, Flyway, React 19, TypeScript, Redux Toolkit, Tailwind CSS, Docker, GitHub Actions, Playwright.
+**Built with** Java 21, Spring Boot 4, Spring Cloud Gateway, OpenFeign, Resilience4j, Kafka, PostgreSQL, Hibernate, Flyway, React 19, TypeScript, Redux Toolkit, Tailwind CSS, Docker, Prometheus, Grafana, GitHub Actions, Playwright.
 
 [The architecture page](docs/architecture.md) explains the design, the decisions and their price. The same app before the split is at the tag [`v1.0-monolith`](https://github.com/Rahulwagadre/smart-clinic-platform/tree/v1.0-monolith).
 
@@ -48,6 +49,17 @@ Then open http://localhost:5173. The script builds everything, starts all parts 
 | Patient service | `backend/patient-service` | 8084 |
 
 To work on one service, start it from your IDE and leave the others running.
+
+### With monitoring
+
+This runs the backend in Docker as on the real server, with the dashboard. It needs about 5 GB of free memory. On Windows, run it inside WSL, after closing the windows of `run-local.cmd`.
+
+```bash
+./run-with-monitoring.sh        # shows the address and password of the dashboard
+./run-with-monitoring.sh stop
+```
+
+Start the website with `npm run dev` in `frontend/smart-clinic-ui`. These containers have their own data, separate from `run-local`.
 
 ## Run the tests
 

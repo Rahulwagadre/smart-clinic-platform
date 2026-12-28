@@ -1,0 +1,11 @@
+# What every service tells Prometheus. Each application.yml imports this file.
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+  metrics:
+    distribution:
+      # Counts how many requests took at most this long, so that a dashboard can show "95% within ...".
+      slo:
+        http.server.requests: 25ms,50ms,100ms,200ms,500ms,1s,2s,5s

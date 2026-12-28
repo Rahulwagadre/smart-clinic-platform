@@ -2,6 +2,7 @@ package com.smartclinic.notification;
 
 import com.jayway.jsonpath.JsonPath;
 import com.smartclinic.notification.repository.NotificationRepository;
+import io.micrometer.core.instrument.MeterRegistry;
 import org.apache.kafka.clients.admin.AdminClient;
 import org.apache.kafka.clients.admin.OffsetSpec;
 import org.apache.kafka.clients.producer.ProducerRecord;
@@ -33,6 +34,8 @@ import java.util.Map;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.allOf;
+import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.startsWith;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request;
@@ -60,6 +63,8 @@ class NotificationTest {
     NotificationRepository repository;
     @Autowired
     JdbcTemplate jdbc;
+    @Autowired
+    MeterRegistry metrics;
 
     private final UUID clinic = UUID.randomUUID();
 
@@ -116,6 +121,7 @@ class NotificationTest {
         waitForAlerts(1);
         assertThat(texts(DOCTOR, "DOCTOR")).containsExactly("Asha has arrived");
         assertThat(deadLetters()).isEqualTo(before + 1);
+        assertThat(metrics.get("events.dead.letters").counter().count()).as("what an alert sees").isEqualTo(1);
     }
 
     @Test
@@ -153,6 +159,18 @@ class NotificationTest {
     void requestsNeedALogin() throws Exception {
         mvc.perform(request(HttpMethod.GET, "/api/v1/notifications")).andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.message").value(startsWith("Please log in")));
+    }
+
+    @Test
+    void monitoringNeedsNoLoginAndSeesHandledAndFailedEvents() throws Exception {
+        send("appointment.events", "AppointmentBooked", UUID.randomUUID());
+        waitForAlerts(1);
+
+        mvc.perform(request(HttpMethod.GET, "/actuator/prometheus")).andExpect(status().isOk())
+                .andExpect(content().string(allOf(containsString("events_dead_letters_total"),
+                        containsString("spring_kafka_listener_seconds_count"),
+                        containsString("kafka_consumer_fetch_manager_records_lag"))));
+        mvc.perform(request(HttpMethod.GET, "/actuator/info")).andExpect(status().isUnauthorized());
     }
 
     private void send(String topic, String type, UUID eventId) throws Exception {

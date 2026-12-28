@@ -1,6 +1,7 @@
 package com.smartclinic.common.messaging;
 
 import com.smartclinic.scheduling.SchedulingServiceApplication;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.apache.kafka.clients.consumer.Consumer;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.common.serialization.StringDeserializer;
@@ -70,6 +71,23 @@ class OutboxPublisherTest {
         assertThat(first.timestamp()).isEqualTo(Instant.parse("2026-01-07T03:30:00Z").toEpochMilli());
         assertThat(new String(first.headers().lastHeader("eventType").value())).isEqualTo("Numbered");
         assertThat(new String(first.headers().lastHeader("requestId").value())).isEqualTo("request-1");
+    }
+
+    @Test
+    void monitoringSeesHowManyEventsWaitAndForHowLong() {
+        jdbc.update("UPDATE outbox_events SET created_at = now() - interval '5 minutes' WHERE payload = '1'");
+        jdbc.update("UPDATE outbox_events SET created_at = now() WHERE payload <> '1'");
+        SimpleMeterRegistry numbers = new SimpleMeterRegistry();
+        OutboxMetrics metrics = new OutboxMetrics(JdbcClient.create(jdbc), numbers);
+
+        metrics.measure();
+        assertThat(numbers.get("outbox.waiting.events").gauge().value()).isEqualTo(250);
+        assertThat(numbers.get("outbox.oldest.event.age").gauge().value()).isBetween(300.0, 330.0);
+
+        jdbc.update("DELETE FROM outbox_events");
+        metrics.measure();
+        assertThat(numbers.get("outbox.waiting.events").gauge().value()).isZero();
+        assertThat(numbers.get("outbox.oldest.event.age").gauge().value()).isZero();
     }
 
     private OutboxPublisher publisher(String servers) {
