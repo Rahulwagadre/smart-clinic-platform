@@ -137,6 +137,13 @@ jobs:
       - name: Nothing is lost when one part after the other is down
         run: deploy/test/survive-outages.sh https://localhost
 
+      # Short, because it checks that nothing is lost under load. Speed depends on the machine.
+      - name: Load test
+        env:
+          API: https://localhost
+          NODE_TLS_REJECT_UNAUTHORIZED: '0'
+        run: node load-test/booking.mjs 30 10
+
       # Uses its own clinics, because the demo clinics are reset whenever the API starts.
       - name: A backup can be restored
         working-directory: deploy

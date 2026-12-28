@@ -1,8 +1,29 @@
 # Smart Clinic Platform
 
-A web app where each clinic registers as its own tenant and runs its appointments, visits and billing online.
+[![CI](https://github.com/Rahulwagadre/smart-clinic-platform/actions/workflows/ci.yml/badge.svg?branch=dev)](https://github.com/Rahulwagadre/smart-clinic-platform/actions/workflows/ci.yml)
 
-**Status:** in development. Clinic registration, staff logins, doctor schedules and leave, patients, booking, check-in, visit notes, prescriptions, invoices, alerts and the admin dashboard work today. The public demo is ready to deploy and gets its link here once it is live.
+A web app where each clinic registers as its own tenant and runs its appointments, visits and billing online. Five Spring Boot services behind a gateway, connected by Kafka, with a React website.
+
+![A doctor's view of a visit, with the patient's allergies and past visits](docs/images/visit.png)
+
+**What it does**
+
+- **Receptionist:** adds patients, books, moves and cancels appointments, checks patients in, takes payments
+- **Doctor:** sees who is waiting, writes the note and prescription, looks up past visits
+- **Admin:** adds staff, sets working hours, leave and fees, sees the day's numbers
+
+**What is worth a look**
+
+- 50 people book the same slot at once and exactly one gets it. [How](docs/architecture.md#no-double-booking)
+- Alerts and invoices survive outages. CI stops Kafka and four of the services in turn to prove it. [How](docs/architecture.md#events-are-never-lost)
+- Tests in every service try to reach another clinic's data, and fail the build if one succeeds. [How](docs/architecture.md#clinics-are-kept-apart)
+- A load test found a page that was 12 times slower than it had to be. [What happened](docs/architecture.md#load-test)
+
+**Built with** Java 21, Spring Boot 4, Spring Cloud Gateway, OpenFeign, Resilience4j, Kafka, PostgreSQL, Hibernate, Flyway, React 19, TypeScript, Redux Toolkit, Tailwind CSS, Docker, GitHub Actions, Playwright.
+
+[The architecture page](docs/architecture.md) explains the design, the decisions and their price. The same app before the split is at the tag [`v1.0-monolith`](https://github.com/Rahulwagadre/smart-clinic-platform/tree/v1.0-monolith).
+
+**Status:** complete and ready to deploy. The link to the public demo follows here.
 
 ## Run it on your computer
 
@@ -39,6 +60,10 @@ cd backend && ./mvnw -DskipTests package
 cd frontend/smart-clinic-ui && npx playwright install chromium && npm run test:e2e
 ```
 
+## Load test
+
+With the app running: `node load-test/booking.mjs 50 30` lets 50 people work at once for 30 seconds each. It registers its own clinic and leaves other data alone. [Results](docs/architecture.md#load-test)
+
 ## Settings
 
 The defaults suit local development. Set these on any server:
@@ -55,40 +80,6 @@ The defaults suit local development. Set these on any server:
 | `SECURE_COOKIE` | Send the login cookie only over HTTPS (default `true`). Set `false` only for local work in Safari. |
 | `CORS_ALLOWED_ORIGINS` | Website addresses that may call the gateway |
 | `DEMO_ENABLED` | Adds two sample clinics that anyone can enter without a password. They are reset at every start and every night (default `false`). |
-
-## How the code is organised
-
-The app started as one application (tag `v1.0-monolith`) and was split into five services behind a gateway.
-
-- **Gateway:** the one address that browsers call. It turns away false tokens and sends each request to the right service.
-- **Identity service:** clinics, staff and logins. Only this service has the private key that creates logins. The others check them with the public key, and keep that key for a while, so people who are signed in can go on working when identity is down.
-- **Scheduling service:** working hours, leave, slots and appointments.
-- **Patient service:** patients, visits and prescriptions. A visit opens when a patient is checked in.
-- **Billing service:** drafts an invoice when a visit is completed, and records payments.
-- **Notification service:** turns events into alerts.
-- Each service has its own database and login, and keeps a small copy of what it needs from others.
-- **common:** a small library with the login check, the clinic filter, the error format, and sending and receiving events.
-
-## How events travel without getting lost
-
-1. A service saves an event in the table `outbox_events`, in the same transaction as the change itself. A booking that fails leaves no event.
-2. `OutboxPublisher` sends waiting events to Kafka and then deletes them. While Kafka is down they wait, and booking still works.
-3. The receiver saves its work and the event ID together. An event that arrives twice gives one invoice and one alert.
-4. An event that cannot be handled is tried three more times and then moved to a topic that ends in `-dlt`, so it does not hold up the others.
-
-The example messages in `backend/event-contracts` are checked by both sides, so a change that would break the other service fails a build. CI also stops the notification service, Kafka, billing, the patient service and identity in turn, keeps booking and treating patients, and expects every alert and invoice afterwards.
-
-## When a service asks another directly
-
-There is one direct call. A receptionist often books seconds after adding a patient, before the event has arrived. Scheduling then asks the patient service through OpenFeign, with the user's own login, so the same clinic and role rules apply. Resilience4j limits the call to 2 seconds and one more try, and stops calling for 15 seconds after repeated failures. Known patients can be booked even when the patient service is down.
-
-## How double booking is prevented
-
-Booking changes the slot from open to booked in one database statement that only succeeds while the slot is open. A unique rule on the appointment's slot backs it up. `AppointmentTest` sends 50 bookings for one slot at the same moment and expects exactly one to succeed.
-
-## How clinics are kept apart
-
-The clinic ID comes only from the signed login token, never from a URL or request body. Hibernate adds it to every query on tenant tables, and the database refuses a slot or appointment that mixes two clinics. `TenantIsolationTest` tries to cross that line on every endpoint.
 
 ## Going live
 

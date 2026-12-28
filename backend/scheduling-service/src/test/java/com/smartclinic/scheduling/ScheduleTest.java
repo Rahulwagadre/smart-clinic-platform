@@ -1,7 +1,10 @@
 package com.smartclinic.scheduling;
 
+import org.hibernate.SessionFactory;
+import org.hibernate.stat.Statistics;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpMethod;
 
 import java.time.LocalDate;
@@ -13,6 +16,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class ScheduleTest extends ApiTest {
 
     private static final LocalDate TUESDAY = MONDAY.plusDays(1);
+
+    @Autowired
+    SessionFactory sessionFactory;
 
     private TestClinic clinic;
     private String doctorId;
@@ -30,6 +36,22 @@ class ScheduleTest extends ApiTest {
 
         assertThat(second).isEqualTo(first);
         assertThat(starts(TUESDAY)).containsExactly("09:00:00", "09:30:00", "10:30:00");
+    }
+
+    @Test
+    void lookingAtADayNeedsFewQueriesHoweverManySlotsItHas() throws Exception {
+        put("/clinic-settings", clinic.token(), """
+                {"slotDurationMinutes": 5, "bufferTimeMinutes": 0}
+                """).andExpect(status().isOk());
+        slots(clinic, doctorId, TUESDAY).andExpect(jsonPath("$.length()").value(18));
+
+        Statistics statistics = sessionFactory.getStatistics();
+        statistics.setStatisticsEnabled(true);
+        statistics.clear();
+        slots(clinic, doctorId, TUESDAY).andExpect(status().isOk());
+        statistics.setStatisticsEnabled(false);
+
+        assertThat(statistics.getPrepareStatementCount()).isLessThanOrEqualTo(6);
     }
 
     @Test
