@@ -1,0 +1,65 @@
+package com.smartclinic.scheduling.controller;
+
+import com.smartclinic.scheduling.dto.AppointmentResponse;
+import com.smartclinic.scheduling.dto.BookingRequest;
+import com.smartclinic.scheduling.dto.RescheduleRequest;
+import com.smartclinic.scheduling.service.AppointmentService;
+import jakarta.validation.Valid;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.bind.annotation.RestController;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.UUID;
+
+@RestController
+@RequestMapping("/api/v1/appointments")
+@PreAuthorize("hasAnyRole('CLINIC_ADMIN', 'RECEPTIONIST')")
+public class AppointmentController {
+
+    private final AppointmentService service;
+
+    public AppointmentController(AppointmentService service) {
+        this.service = service;
+    }
+
+    @PreAuthorize("hasAnyRole('CLINIC_ADMIN', 'RECEPTIONIST', 'DOCTOR')")
+    @GetMapping
+    public List<AppointmentResponse> listDay(@RequestParam LocalDate date,
+                                             @RequestParam(required = false) UUID doctorId) {
+        return service.listDay(date, doctorId);
+    }
+
+    @PostMapping
+    @ResponseStatus(HttpStatus.CREATED)
+    public AppointmentResponse book(@Valid @RequestBody BookingRequest request) {
+        return service.book(request);
+    }
+
+    @PostMapping("/{id}/reschedule")
+    public AppointmentResponse reschedule(@PathVariable UUID id, @Valid @RequestBody RescheduleRequest request) {
+        return service.reschedule(id, request.slotId());
+    }
+
+    @PostMapping("/{id}/cancel")
+    public AppointmentResponse cancel(@PathVariable UUID id) {
+        return service.cancel(id);
+    }
+
+    @PostMapping("/{id}/check-in")
+    public AppointmentResponse checkIn(@PathVariable UUID id) {
+        return service.checkIn(id);
+    }
+
+    @PostMapping("/{id}/no-show")
+    public AppointmentResponse markNoShow(@PathVariable UUID id) {
+        return service.markNoShow(id);
+    }
+}

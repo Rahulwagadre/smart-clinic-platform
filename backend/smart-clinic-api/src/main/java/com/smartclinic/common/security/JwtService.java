@@ -17,6 +17,7 @@ public class JwtService {
     static final String ISSUER = "smart-clinic";
     static final String CLINIC_ID = "clinicId";
     static final String ROLE = "role";
+    static final String MUST_CHANGE_PASSWORD = "mustChangePassword";
 
     private final JwtEncoder encoder;
     private final Duration ttl;
@@ -26,13 +27,14 @@ public class JwtService {
         this.ttl = ttl;
     }
 
-    public String createToken(UUID userId, UUID clinicId, Role role) {
+    public String createToken(UUID userId, UUID clinicId, Role role, boolean mustChangePassword) {
         Instant now = Instant.now();
         JwtClaimsSet claims = JwtClaimsSet.builder()
                 .issuer(ISSUER)
                 .subject(userId.toString())
                 .claim(CLINIC_ID, clinicId.toString())
                 .claim(ROLE, role.name())
+                .claim(MUST_CHANGE_PASSWORD, mustChangePassword)
                 .issuedAt(now)
                 .expiresAt(now.plus(ttl))
                 .build();

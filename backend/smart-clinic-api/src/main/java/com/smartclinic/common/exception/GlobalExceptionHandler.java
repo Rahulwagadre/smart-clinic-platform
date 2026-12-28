@@ -2,6 +2,7 @@ package com.smartclinic.common.exception;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.dao.ConcurrencyFailureException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -43,6 +44,13 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     ResponseEntity<Object> handleConflict(DataIntegrityViolationException ex) {
         log.warn("Database rule rejected a change", ex);
         return respond(HttpStatus.CONFLICT, "CONFLICT", "This conflicts with existing data", Map.of());
+    }
+
+    /** Someone else changed the same record at the same moment. */
+    @ExceptionHandler(ConcurrencyFailureException.class)
+    ResponseEntity<Object> handleConcurrentChange(ConcurrencyFailureException ex) {
+        return respond(HttpStatus.CONFLICT, "CHANGED_BY_SOMEONE_ELSE",
+                "Someone else just changed this. Reload and try again.", Map.of());
     }
 
     @ExceptionHandler(Exception.class)
