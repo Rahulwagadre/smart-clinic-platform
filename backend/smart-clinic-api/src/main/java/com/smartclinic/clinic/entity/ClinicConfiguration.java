@@ -1,6 +1,7 @@
 package com.smartclinic.clinic.entity;
 
 import jakarta.persistence.*;
+import org.hibernate.annotations.TenantId;
 
 import java.time.LocalTime;
 import java.time.LocalDateTime;
@@ -13,9 +14,9 @@ public class ClinicConfiguration {
     @Id
     private UUID id;
 
-    @OneToOne
-    @JoinColumn(name = "clinic_id", nullable = false, unique = true)
-    private Clinic clinic;
+    @TenantId
+    @Column(name = "clinic_id", nullable = false, updatable = false)
+    private UUID clinicId;
 
     @Column(nullable = false)
     private Integer slotDurationMinutes;
@@ -42,17 +43,6 @@ public class ClinicConfiguration {
     public ClinicConfiguration() {
     }
 
-    public ClinicConfiguration(UUID id, Clinic clinic, Integer slotDurationMinutes, Integer bufferTimeMinutes, Integer maxPatientsPerDay, LocalTime startTime, LocalTime endTime, String workingDays) {
-        this.id = id;
-        this.clinic = clinic;
-        this.slotDurationMinutes = slotDurationMinutes;
-        this.bufferTimeMinutes = bufferTimeMinutes;
-        this.maxPatientsPerDay = maxPatientsPerDay;
-        this.startTime = startTime;
-        this.endTime = endTime;
-        this.workingDays = workingDays;
-    }
-
     @PrePersist
     public void prePersist() {
         this.id = UUID.randomUUID();
@@ -72,12 +62,8 @@ public class ClinicConfiguration {
         this.id = id;
     }
 
-    public Clinic getClinic() {
-        return clinic;
-    }
-
-    public void setClinic(Clinic clinic) {
-        this.clinic = clinic;
+    public UUID getClinicId() {
+        return clinicId;
     }
 
     public Integer getSlotDurationMinutes() {

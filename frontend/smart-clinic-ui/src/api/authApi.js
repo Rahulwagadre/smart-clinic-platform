@@ -1,9 +1,5 @@
 import apiClient from "./apiClient";
 
-export const signup = (data) => {
-  return apiClient.post("/api/v1/clinics", data);
-};
+export const signup = (data) => apiClient.post("/api/v1/clinics", data);
 
-export const login = (data) => {
-  return apiClient.post("/api/v1/auth/login", data);
-};
+export const login = (data) => apiClient.post("/api/v1/auth/login", data);

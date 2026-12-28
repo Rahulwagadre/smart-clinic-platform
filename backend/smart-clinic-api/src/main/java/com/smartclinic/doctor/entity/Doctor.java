@@ -1,7 +1,7 @@
 package com.smartclinic.doctor.entity;
 
-import com.smartclinic.clinic.entity.Clinic;
 import jakarta.persistence.*;
+import org.hibernate.annotations.TenantId;
 
 import java.time.LocalDateTime;
 import java.util.UUID;
@@ -13,9 +13,9 @@ public class Doctor {
     @Id
     private UUID id;
 
-    @ManyToOne
-    @JoinColumn(name = "clinic_id", nullable = false)
-    private Clinic clinic;
+    @TenantId
+    @Column(name = "clinic_id", nullable = false, updatable = false)
+    private UUID clinicId;
 
     @Column(nullable = false)
     private String name;
@@ -54,12 +54,8 @@ public class Doctor {
         this.id = id;
     }
 
-    public Clinic getClinic() {
-        return clinic;
-    }
-
-    public void setClinic(Clinic clinic) {
-        this.clinic = clinic;
+    public UUID getClinicId() {
+        return clinicId;
     }
 
     public String getName() {

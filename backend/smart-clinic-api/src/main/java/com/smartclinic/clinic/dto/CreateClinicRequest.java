@@ -2,9 +2,11 @@ package com.smartclinic.clinic.dto;
 
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
 
 public class CreateClinicRequest {
     @NotBlank
+    @Size(max = 255)
     private String clinicName;
 
     @NotBlank
@@ -12,9 +14,11 @@ public class CreateClinicRequest {
     private String email;
 
     @NotBlank
+    @Size(min = 8, max = 72, message = "must be 8 to 72 characters")
     private String password;
 
     @NotBlank
+    @Size(max = 20)
     private String phone;
 
     public CreateClinicRequest() {

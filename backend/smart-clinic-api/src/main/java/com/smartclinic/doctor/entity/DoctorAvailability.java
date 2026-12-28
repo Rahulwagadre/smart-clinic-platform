@@ -1,6 +1,7 @@
 package com.smartclinic.doctor.entity;
 
 import jakarta.persistence.*;
+import org.hibernate.annotations.TenantId;
 
 import java.time.DayOfWeek;
 import java.time.LocalDateTime;
@@ -14,7 +15,11 @@ public class DoctorAvailability {
     @Id
     private UUID id;
 
-    @ManyToOne
+    @TenantId
+    @Column(name = "clinic_id", nullable = false, updatable = false)
+    private UUID clinicId;
+
+    @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "doctor_id", nullable = false)
     private Doctor doctor;
 
@@ -45,6 +50,10 @@ public class DoctorAvailability {
 
     public void setId(UUID id) {
         this.id = id;
+    }
+
+    public UUID getClinicId() {
+        return clinicId;
     }
 
     public Doctor getDoctor() {

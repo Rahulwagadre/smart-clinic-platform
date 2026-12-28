@@ -1,46 +1,48 @@
 package com.smartclinic.clinic.service;
 
+import com.smartclinic.clinic.dto.ClinicSettingsResponse;
 import com.smartclinic.clinic.dto.CreateClinicConfigurationRequest;
-import com.smartclinic.clinic.entity.Clinic;
 import com.smartclinic.clinic.entity.ClinicConfiguration;
 import com.smartclinic.clinic.repository.ClinicConfigurationRepository;
-import com.smartclinic.clinic.repository.ClinicRepository;
+import com.smartclinic.common.exception.ApiException;
+import com.smartclinic.common.security.CurrentUser;
 import org.springframework.stereotype.Service;
-
-import java.util.UUID;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class ClinicConfigurationService {
 
-    private final ClinicRepository clinicRepository;
     private final ClinicConfigurationRepository configRepository;
 
-    public ClinicConfigurationService(
-            ClinicRepository clinicRepository,
-            ClinicConfigurationRepository configRepository) {
-
-        this.clinicRepository = clinicRepository;
+    public ClinicConfigurationService(ClinicConfigurationRepository configRepository) {
         this.configRepository = configRepository;
     }
 
-    public ClinicConfiguration configureClinic(
-            UUID clinicId,
-            CreateClinicConfigurationRequest request) {
+    @Transactional
+    public ClinicSettingsResponse save(CreateClinicConfigurationRequest request) {
+        if (!request.getStartTime().isBefore(request.getEndTime())) {
+            throw ApiException.badRequest("INVALID_HOURS", "Closing time must be after opening time");
+        }
 
-        Clinic clinic = clinicRepository
-                .findById(clinicId)
-                .orElseThrow(() -> new RuntimeException("Clinic not found"));
-
-        ClinicConfiguration config = new ClinicConfiguration();
-
-        config.setClinic(clinic);
+        ClinicConfiguration config = configRepository.findByClinicId(CurrentUser.get().clinicId())
+                .orElseGet(ClinicConfiguration::new);
         config.setSlotDurationMinutes(request.getSlotDurationMinutes());
         config.setBufferTimeMinutes(request.getBufferTimeMinutes());
         config.setMaxPatientsPerDay(request.getMaxPatientsPerDay());
         config.setStartTime(request.getStartTime());
         config.setEndTime(request.getEndTime());
         config.setWorkingDays(request.getWorkingDays());
+        return ClinicSettingsResponse.from(configRepository.save(config));
+    }
 
-        return configRepository.save(config);
+    @Transactional(readOnly = true)
+    public ClinicSettingsResponse get() {
+        return ClinicSettingsResponse.from(getConfiguration());
+    }
+
+    @Transactional(readOnly = true)
+    public ClinicConfiguration getConfiguration() {
+        return configRepository.findByClinicId(CurrentUser.get().clinicId())
+                .orElseThrow(() -> ApiException.notFound("Clinic settings have not been saved yet"));
     }
 }

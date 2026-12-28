@@ -2,13 +2,17 @@ package com.smartclinic.user.controller;
 
 import com.smartclinic.user.dto.LoginRequest;
 import com.smartclinic.user.dto.LoginResponse;
+import com.smartclinic.user.dto.MeResponse;
 import com.smartclinic.user.service.UserService;
 import jakarta.validation.Valid;
-import org.springframework.security.access.prepost.PreAuthorize;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
 
 @RestController
-@RequestMapping("/api/v1/auth")
+@RequestMapping("/api/v1")
 public class UserController {
 
     private final UserService userService;
@@ -17,14 +21,13 @@ public class UserController {
         this.userService = userService;
     }
 
-    @PostMapping("/login")
+    @PostMapping("/auth/login")
     public LoginResponse login(@Valid @RequestBody LoginRequest request) {
         return userService.login(request);
     }
 
-    @PreAuthorize("hasRole('CLINIC_ADMIN')")
-    @GetMapping("/testing")
-    public String login() {
-        return "testing";
+    @GetMapping("/me")
+    public MeResponse me() {
+        return userService.me();
     }
 }

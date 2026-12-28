@@ -1,6 +1,8 @@
 package com.smartclinic.doctor.dto;
 
+import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
 
 public class CreateDoctorRequest {
 
@@ -8,9 +10,11 @@ public class CreateDoctorRequest {
     private String name;
 
     @NotBlank
+    @Email
     private String email;
 
     @NotBlank
+    @Size(max = 20)
     private String phone;
 
     @NotBlank

@@ -1,11 +1,15 @@
 package com.smartclinic.clinic.controller;
 
+import com.smartclinic.clinic.dto.ClinicResponse;
 import com.smartclinic.clinic.dto.CreateClinicRequest;
-import com.smartclinic.clinic.entity.Clinic;
 import com.smartclinic.clinic.service.ClinicService;
 import jakarta.validation.Valid;
-import org.springframework.security.access.prepost.PreAuthorize;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @RequestMapping("/api/v1/clinics")
@@ -17,9 +21,10 @@ public class ClinicController {
         this.clinicService = clinicService;
     }
 
-    @PreAuthorize("hasRole('CLINIC_ADMIN')")
+    /** Public: this is how a new clinic signs up. */
     @PostMapping
-    public Clinic createClinic(@Valid @RequestBody CreateClinicRequest request) {
+    @ResponseStatus(HttpStatus.CREATED)
+    public ClinicResponse createClinic(@Valid @RequestBody CreateClinicRequest request) {
         return clinicService.createClinic(request);
     }
 }
