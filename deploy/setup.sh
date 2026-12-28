@@ -29,6 +29,10 @@ SCHEDULING_DB_PASSWORD=$(new_password)
 BILLING_DB_PASSWORD=$(new_password)
 NOTIFICATION_DB_PASSWORD=$(new_password)
 PATIENT_DB_PASSWORD=$(new_password)
+MONITORING_DB_PASSWORD=$(new_password)
+GRAFANA_PASSWORD=$(new_password)
+TELEGRAM_BOT_TOKEN=
+TELEGRAM_CHAT_ID=
 JWT_PRIVATE_KEY=$jwt_private_key
 EOF
 echo "Created deploy/.env. It holds secrets: never commit or share it."

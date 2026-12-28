@@ -1,6 +1,8 @@
 spring:
   application:
     name: notification-service
+  config:
+    import: classpath:monitoring.yml
 
   datasource:
     url: ${DB_URL:jdbc:postgresql://localhost:5432/smart_clinic_notification}
@@ -28,9 +30,3 @@ logging:
 
 app:
   jwks-url: ${JWKS_URL:http://localhost:8085/oauth2/jwks}
-
-management:
-  endpoints:
-    web:
-      exposure:
-        include: health,info

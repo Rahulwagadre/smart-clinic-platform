@@ -1,6 +1,8 @@
 spring:
   application:
     name: scheduling-service
+  config:
+    import: classpath:monitoring.yml
 
   # Defaults match docker-compose.yml for local development. Every deployed environment sets its own values.
   datasource:
@@ -76,9 +78,3 @@ app:
   demo:
     # Adds two sample clinics that anyone can enter without a password. Their data is reset every night.
     enabled: ${DEMO_ENABLED:false}
-
-management:
-  endpoints:
-    web:
-      exposure:
-        include: health,info

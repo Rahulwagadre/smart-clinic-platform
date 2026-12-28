@@ -1,0 +1,74 @@
+# promtool test rules alerts-test.yml
+rule_files: [alerts.yml]
+evaluation_interval: 1m
+
+tests:
+  - name: A restart is fine, a service that stays away is not
+    interval: 1m
+    input_series:
+      - { series: 'up{job="services", service="patient"}', values: "1 0 1 1 1 1 1 1 1 1" }
+      - { series: 'up{job="services", service="billing"}', values: "1 1 1 0 0 0 0 0 0 0" }
+    alert_rule_test:
+      - eval_time: 8m
+        alertname: ServiceDown
+        exp_alerts:
+          - exp_labels: { job: services, service: billing }
+            exp_annotations:
+              summary: The billing service is down
+              description: "See why: docker compose logs --tail 100 billing"
+
+  - name: One failed request in a hundred is no alarm, one in ten is
+    interval: 1m
+    input_series:
+      - { series: 'http_server_requests_seconds_count{service="gateway", uri="/api/v1/doctors", status="200"}', values: "0+99x30 2970+90x30" }
+      - { series: 'http_server_requests_seconds_count{service="gateway", uri="/api/v1/doctors", status="503"}', values: "0+1x30 30+10x30" }
+    alert_rule_test:
+      - { eval_time: 25m, alertname: ManyErrors, exp_alerts: [] }
+      - eval_time: 55m
+        alertname: ManyErrors
+        exp_alerts:
+          - exp_annotations:
+              summary: 10% of requests fail
+              description: The dashboard shows which service answers with errors.
+
+  - name: Waiting events are reported while Kafka is down
+    interval: 1m
+    input_series:
+      - { series: 'outbox_oldest_event_age_seconds{service="scheduling"}', values: "0 0 0 60+60x10 0 0 0" }
+    alert_rule_test:
+      - { eval_time: 3m, alertname: EventsNotSent, exp_alerts: [] }
+      - eval_time: 10m
+        alertname: EventsNotSent
+        exp_alerts:
+          - exp_labels: { service: scheduling }
+            exp_annotations:
+              summary: Events of the scheduling service do not reach Kafka
+              description: "Nothing is lost, but alerts and invoices are late. See if Kafka runs: docker compose ps kafka"
+      - { eval_time: 15m, alertname: EventsNotSent, exp_alerts: [] }
+
+  - name: The first event that is set aside is reported
+    interval: 1m
+    input_series:
+      - { series: 'events_dead_letters_total{service="notification"}', values: "0x5 1x100" }
+    alert_rule_test:
+      - { eval_time: 4m, alertname: EventSetAside, exp_alerts: [] }
+      - eval_time: 8m
+        alertname: EventSetAside
+        exp_alerts:
+          - exp_labels: { service: notification }
+            exp_annotations:
+              summary: The notification service could not handle an event
+              description: 'The event is kept in a topic that ends in "-dlt". The reason is in the log of the service.'
+
+  - name: A missed nightly backup is reported
+    interval: 1h
+    input_series:
+      - { series: "backup_last_success_timestamp_seconds", values: "0x30" }
+    alert_rule_test:
+      - { eval_time: 25h, alertname: BackupMissing, exp_alerts: [] }
+      - eval_time: 27h
+        alertname: BackupMissing
+        exp_alerts:
+          - exp_annotations:
+              summary: The last backup is 1d 3h 0m 0s old
+              description: "Make one now: docker compose exec backup sh /scripts/backup.sh now"

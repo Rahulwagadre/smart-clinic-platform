@@ -14,6 +14,9 @@ backup() {
             echo "Saved $file" || return 1
     done
     find /backups -name '*.dump' -mtime +6 -delete
+    # Monitoring reads this and reports a missing backup.
+    echo "backup_last_success_timestamp_seconds $(date +%s)" > /metrics/backup.prom.part
+    mv /metrics/backup.prom.part /metrics/backup.prom
 }
 
 if [ "$1" = now ]; then

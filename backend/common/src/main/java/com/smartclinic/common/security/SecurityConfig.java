@@ -37,7 +37,8 @@ public class SecurityConfig {
             .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .authorizeHttpRequests(auth -> auth
                 .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
-                .requestMatchers("/health", "/actuator/health").permitAll()
+                // Prometheus has no login. On the server only the gateway is public, and it does not forward this path.
+                .requestMatchers("/health", "/actuator/health", "/actuator/prometheus").permitAll()
                 .requestMatchers(publicEndpoints::contains).permitAll()
                 .requestMatchers("/api/v1/me", "/api/v1/auth/change-password").authenticated()
                 .anyRequest().hasAnyRole(ALL_ROLES)

@@ -1,0 +1,7 @@
+# On your own computer: the gateway is open for the website from "npm run dev", and nothing is open to the internet.
+services:
+  gateway:
+    ports:
+      - "127.0.0.1:8080:8080"
+  caddy:
+    ports: !reset []

@@ -106,6 +106,29 @@ Identity signs tokens with a private key that no other service has. The others c
 
 Access tokens last 15 minutes and stay in the browser's memory. A refresh token lasts 7 days, sits in a cookie that scripts cannot read, and is stored only as a hash. After 10 wrong passwords, an email is blocked for 15 minutes.
 
+## Monitoring
+
+```mermaid
+flowchart LR
+    services[Gateway and services] --> prometheus[(Prometheus)]
+    database[PostgreSQL] --> prometheus
+    server[CPU, memory, disk, backup] --> prometheus
+    prometheus --> grafana[Grafana dashboard]
+    prometheus -- "a rule is broken" --> alertmanager[Alertmanager] --> phone([Telegram])
+    github[GitHub, every 30 minutes] -. "is the server there?" .-> services
+```
+
+Every service counts its requests, errors, database connections, memory and events with Micrometer. Prometheus collects the numbers every 15 seconds and keeps them for up to 30 days.
+
+Two numbers come from our own code, because the ready-made ones miss them:
+
+- **Events waiting in the outbox, and the age of the oldest.** Booking works while Kafka is down, so nobody would notice that alerts and invoices are late.
+- **Events set aside** after three failed tries.
+
+[The alerts](../deploy/monitoring/alerts.yml) are only about things a person has to act on, and each says what to look at first. A restart does not set one off. The rules have tests, and CI stops a service and waits for the message.
+
+To follow a single request, search the logs for its request ID, which also travels with events.
+
 ## Load test
 
 [`load-test/booking.mjs`](../load-test/booking.mjs), 50 people working at once for 30 seconds each:
@@ -131,6 +154,7 @@ Everything ran on one machine with 2 CPU cores (2.1 GHz): all services, PostgreS
 | Outbox instead of sending to Kafka directly | A crash cannot save a booking and lose its event | One more table per service and up to half a second of delay |
 | Copies of patient names in other services | Showing a day's appointments needs no other service | A corrected name arrives a moment later |
 | Several databases on one server | Real separation at no cost | The server is a single point of failure |
+| Numbers and alerts, but no central log search or tracing | All parts log on one machine, and the request ID links them | Would have to be added for several machines |
 | No Eureka, config server or Kubernetes | Docker Compose already finds services by name, and there is one machine | Would have to be added for several machines |
 
 ## Known limits
