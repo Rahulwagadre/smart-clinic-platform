@@ -1,10 +1,8 @@
 package com.smartclinic.scheduling;
 
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
-import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.web.servlet.ResultActions;
 
 import java.time.Duration;
@@ -17,9 +15,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 /** Booking someone whose event has not arrived yet asks the patient service directly. */
 class PatientLookupTest extends ApiTest {
 
-    @Autowired
-    CircuitBreakerRegistry circuitBreakers;
-
     private CircuitBreaker circuitBreaker;
     private TestClinic clinic;
     private String doctorId;
@@ -27,7 +22,6 @@ class PatientLookupTest extends ApiTest {
     @BeforeEach
     void prepare() throws Exception {
         circuitBreaker = circuitBreakers.circuitBreaker("patient-service");
-        circuitBreaker.reset();
         clinic = newClinic();
         doctorId = newDoctor(clinic);
     }

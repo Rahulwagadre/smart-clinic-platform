@@ -12,6 +12,10 @@ spring:
     hibernate:
       ddl-auto: validate
 
+  flyway:
+    # Without this, PostgreSQL prefers a schema with the same name as the database login.
+    default-schema: public
+
   kafka:
     bootstrap-servers: ${KAFKA_SERVERS:localhost:9092}
     producer:

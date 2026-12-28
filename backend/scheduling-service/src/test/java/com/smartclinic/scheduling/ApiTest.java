@@ -3,6 +3,7 @@ package com.smartclinic.scheduling;
 import com.jayway.jsonpath.JsonPath;
 import com.smartclinic.common.security.TokenClaims;
 import com.smartclinic.scheduling.messaging.SchedulingListener;
+import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -90,6 +91,8 @@ abstract class ApiTest {
     SchedulingListener schedulingListener;
     @Autowired
     JwtEncoder jwtEncoder;
+    @Autowired
+    CircuitBreakerRegistry circuitBreakers;
 
     static final PatientServiceStub PATIENT_SERVICE = new PatientServiceStub();
 
@@ -102,6 +105,7 @@ abstract class ApiTest {
     void reset() {
         clock.reset();
         PATIENT_SERVICE.reset();
+        circuitBreakers.circuitBreaker("patient-service").reset();
     }
 
     record TestClinic(String id, String token) {
