@@ -18,8 +18,14 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 
 import java.time.DayOfWeek;
 import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -145,6 +151,38 @@ abstract class ApiTest {
                 """.formatted(name)).andExpect(status().isCreated()), "$.id");
     }
 
+    record TestVisit(TestStaff doctor, String doctorId, String patientId, String appointmentId, String visitId) {
+    }
+
+    /** A patient is booked at 09:00 today with a doctor who charges 500, and has arrived. */
+    TestVisit checkedInVisit(TestClinic clinic) throws Exception {
+        TestStaff doctor = newStaff(clinic, "DOCTOR");
+        List<String> ids = read(get("/doctors", clinic.token()), "$[?(@.name == 'Test DOCTOR')].id");
+        String doctorId = ids.getFirst();
+        put("/doctors/" + doctorId, clinic.token(), """
+                {"specialization": "General", "consultationFee": 500}
+                """).andExpect(status().isOk());
+        put("/doctors/" + doctorId + "/availability/MONDAY", clinic.token(), HOURS).andExpect(status().isOk());
+        String patientId = newPatient(clinic, "Asha");
+        return checkIn(clinic, doctor, doctorId, patientId, "09:00");
+    }
+
+    TestVisit checkIn(TestClinic clinic, TestStaff doctor, String doctorId, String patientId, String time) throws Exception {
+        String appointmentId = read(book(clinic, slotAt(clinic, doctorId, MONDAY, time), patientId)
+                .andExpect(status().isCreated()), "$.id");
+        post("/appointments/" + appointmentId + "/check-in", clinic.token(), null).andExpect(status().isOk());
+        List<String> visitIds = read(get("/visits/queue", doctor.token()).andExpect(status().isOk()),
+                "$[?(@.startTime == '" + time + ":00')].visitId");
+        return new TestVisit(doctor, doctorId, patientId, appointmentId, visitIds.getFirst());
+    }
+
+    /** Ends the visit and returns the ID of the invoice that appears. */
+    String completeVisit(TestClinic clinic, TestVisit visit) throws Exception {
+        put("/visits/" + visit.visitId(), visit.doctor().token(), VISIT_NOTE).andExpect(status().isOk());
+        post("/visits/" + visit.visitId() + "/complete", visit.doctor().token(), null).andExpect(status().isOk());
+        return read(get("/invoices", clinic.token()).andExpect(status().isOk()), "$.items[0].id");
+    }
+
     ResultActions slots(TestClinic clinic, String doctorId, LocalDate date) throws Exception {
         return get("/doctors/" + doctorId + "/slots?date=" + date, clinic.token());
     }
@@ -160,6 +198,26 @@ abstract class ApiTest {
                 {"slotId": "%s", "patientId": "%s", "reason": "Fever"}
                 """.formatted(slotId, patientId));
     }
+
+    /** Starts all calls together and waits for every answer. */
+    static <T> List<T> inParallel(int times, Callable<T> call) throws Exception {
+        try (ExecutorService executor = Executors.newFixedThreadPool(times)) {
+            List<T> results = new ArrayList<>();
+            for (Future<T> future : executor.invokeAll(Collections.nCopies(times, call))) {
+                results.add(future.get());
+            }
+            return results;
+        }
+    }
+
+    static final String VISIT_NOTE = """
+            {"temperatureF": 101.2, "bloodPressure": "120/80", "pulse": 88, "weightKg": 61.5,
+             "notes": "Fever for two days", "diagnosis": "Viral fever",
+             "prescription": [
+               {"medicine": "Paracetamol 500 mg", "dose": "1 tablet", "frequency": "3 times a day", "days": 3,
+                "instructions": "After food"},
+               {"medicine": "Rehydration salts"}]}
+            """;
 
     static final String HOURS = """
             {"startTime": "09:00", "endTime": "11:00", "breakStart": "10:00", "breakEnd": "10:30"}

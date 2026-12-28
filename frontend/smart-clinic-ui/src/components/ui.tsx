@@ -1,5 +1,6 @@
 import { useId, type ComponentProps, type ReactNode } from "react";
 import { readError, type ApiError } from "../app/readError";
+import type { Page } from "../app/types";
 
 const BUTTON = "rounded-md border px-3 py-1.5 font-medium disabled:cursor-not-allowed disabled:opacity-50";
 const BUTTON_COLORS = {
@@ -92,5 +93,29 @@ export function Table({ headings, children }: { headings: string[]; children: Re
         <tbody className="divide-y divide-slate-200 [&_td]:px-4 [&_td]:py-3">{children}</tbody>
       </table>
     </div>
+  );
+}
+
+export function TextArea({ label, error, ...props }: FieldProps & ComponentProps<"textarea">) {
+  const id = useId();
+  return (
+    <div>
+      <label htmlFor={id} className="mb-1 block font-medium">{label}</label>
+      <textarea id={id} className={INPUT} aria-invalid={error ? true : undefined} {...props} />
+      {error && <p className="mt-1 text-sm text-red-700">{error}</p>}
+    </div>
+  );
+}
+
+export function Pager({ result, onChange }: { result: Page<unknown>; onChange: (page: number) => void }) {
+  const { page, size, total } = result;
+  const pages = Math.ceil(total / size);
+  if (pages <= 1) return null;
+  return (
+    <nav aria-label="Pages" className="flex items-center gap-3">
+      <Button variant="secondary" disabled={page === 0} onClick={() => onChange(page - 1)}>Previous</Button>
+      Page {page + 1} of {pages}
+      <Button variant="secondary" disabled={page >= pages - 1} onClick={() => onChange(page + 1)}>Next</Button>
+    </nav>
   );
 }

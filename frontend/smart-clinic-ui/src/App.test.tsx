@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import App from "./App";
 import { createStore } from "./app/store";
-import type { Appointment, Role, Session } from "./app/types";
+import type { Appointment, Invoice, Role, Session, Visit } from "./app/types";
 
 const session = (role: Role = "CLINIC_ADMIN", mustChangePassword = false): Session => ({
   token: "token",
@@ -19,8 +19,21 @@ const appointment: Appointment = {
   consultationFee: 500, doctorId: "d1", doctorName: "Dr Rao", patientId: "p1", patientName: "Vikram Shah", patientPhone: "9000000002",
 };
 
+const visit: Visit = {
+  id: "v1", date: "2030-01-07", startTime: "09:00:00", doctorName: "Dr Rao", reason: "Fever", status: "OPEN",
+  temperatureF: null, bloodPressure: null, pulse: null, weightKg: null, notes: null, diagnosis: null, prescription: [],
+  patient: { ...patient, allergies: "Penicillin" },
+};
+const invoice: Invoice = {
+  id: "i1", number: 1, visitDate: "2030-01-07", patientName: "Vikram Shah", patientPhone: "9000000002", doctorName: "Dr Rao",
+  total: 500, status: "DRAFT", items: [{ id: "l1", description: "Consultation with Dr Rao", amount: 500 }],
+  paymentMethod: null, paidAt: null,
+};
+
 type Reply = { status?: number; body?: unknown };
 type Handler = Reply | ((request: Request) => Reply | Promise<Reply>);
+
+const defaults: Record<string, Handler> = { "GET /notifications": { body: { unread: 0, items: [] } } };
 
 /** Starts the app with a fake API. Keys look like "GET /doctors". Anything not listed answers 404. */
 function start(handlers: Record<string, Handler>, path = "/") {
@@ -28,7 +41,7 @@ function start(handlers: Record<string, Handler>, path = "/") {
   vi.stubGlobal("fetch", async (request: Request) => {
     const key = `${request.method} ${new URL(request.url).pathname.replace("/api/v1", "")}`;
     calls.push(key);
-    const handler = handlers[key] ?? { status: 404, body: { message: "Not found" } };
+    const handler = handlers[key] ?? defaults[key] ?? { status: 404, body: { message: "Not found" } };
     const { status = 200, body } = typeof handler === "function" ? await handler(request) : handler;
     return new Response(body === undefined ? null : JSON.stringify(body), {
       status,
@@ -52,7 +65,7 @@ afterEach(() => vi.unstubAllGlobals());
 
 describe("login", () => {
   it("logs in, then logs out", async () => {
-    start({ ...loggedIn(), ...loggedOut, "POST /auth/login": { body: session() }, "POST /auth/logout": { status: 204 } });
+    start({ ...loggedIn(), ...loggedOut, "POST /auth/login": { body: session("RECEPTIONIST") }, "POST /auth/logout": { status: 204 } });
 
     await userEvent.type(await screen.findByLabelText("Email"), "admin@example.com");
     await userEvent.type(screen.getByLabelText("Password"), "Password123");
@@ -95,10 +108,10 @@ describe("login", () => {
     let renewed = false;
     const expiring = (body: unknown) => () => (renewed ? { body } : { status: 401 });
     const calls = start({
-      "POST /auth/login": { body: session() },
+      "POST /auth/login": { body: session("RECEPTIONIST") },
       "POST /auth/refresh": () => {
         renewed = true;
-        return { body: session() };
+        return { body: session("RECEPTIONIST") };
       },
       "GET /clinic-settings": expiring(settings),
       "GET /doctors": expiring([doctor]),
@@ -116,12 +129,17 @@ describe("login", () => {
 
 describe("appointments", () => {
   it("shows a doctor their day without front desk actions", async () => {
-    start(loggedIn("DOCTOR"), "/staff");
+    start(loggedIn("DOCTOR"), "/appointments");
 
     expect(await screen.findByRole("heading", { name: "My appointments" })).toBeVisible();
     expect(await screen.findByText("Vikram Shah")).toBeVisible();
     expect(screen.queryByRole("button", { name: "Check in" })).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Staff" })).not.toBeInTheDocument();
+  });
+
+  it("sends a doctor who opens an admin page to the queue", async () => {
+    start({ ...loggedIn("DOCTOR"), "GET /visits/queue": { body: [] } }, "/staff");
+    expect(await screen.findByText(/Nobody is waiting/)).toBeVisible();
   });
 
   it("checks a patient in", async () => {
@@ -175,6 +193,67 @@ describe("appointments", () => {
     await userEvent.click(screen.getByRole("button", { name: "Book appointment" }));
     expect(await screen.findByRole("heading", { name: "Appointments" })).toBeVisible();
     expect(booked).toEqual({ slotId: "s2", patientId: "p1", reason: null });
+  });
+});
+
+describe("visits", () => {
+  it("shows allergies and saves the note before completing the visit", async () => {
+    vi.stubGlobal("confirm", () => true);
+    let saved: unknown;
+    let status: Visit["status"] = "OPEN";
+    start({
+      ...loggedIn("DOCTOR"),
+      "GET /visits/v1": () => ({ body: { ...visit, diagnosis: "Flu", status } }),
+      "GET /patients/p1/visits": { body: [] },
+      "PUT /visits/v1": async (request) => {
+        saved = await request.json();
+        return { body: visit };
+      },
+      "POST /visits/v1/complete": () => {
+        status = "COMPLETED";
+        return { body: visit };
+      },
+    }, "/visits/v1");
+
+    expect(await screen.findByText("Allergies: Penicillin")).toBeVisible();
+    await userEvent.type(screen.getByLabelText("Pulse"), "88");
+    await userEvent.click(screen.getByRole("button", { name: "Add medicine" }));
+    await userEvent.click(screen.getByRole("button", { name: "Add medicine" }));
+    await userEvent.type(screen.getAllByLabelText("Medicine")[1], "Paracetamol");
+    await userEvent.click(screen.getByRole("button", { name: "Remove medicine 1" }));
+    await userEvent.click(screen.getByRole("button", { name: "Complete visit" }));
+
+    expect(await screen.findByText("Visit completed.")).toBeVisible();
+    expect(saved).toEqual({
+      temperatureF: null, bloodPressure: null, pulse: 88, weightKg: null, notes: null, diagnosis: "Flu",
+      prescription: [{ medicine: "Paracetamol", dose: null, frequency: null, days: null, instructions: null }],
+    });
+  });
+});
+
+describe("billing", () => {
+  it("shows the new total when it changed before the payment", async () => {
+    let current = invoice;
+    start({
+      ...loggedIn("RECEPTIONIST"),
+      "GET /invoices/i1": () => ({ body: current }),
+      "POST /invoices/i1/payments": async (request) => {
+        const { amount, method } = (await request.json()) as { amount: number; method: "UPI" };
+        if (amount === 500) {
+          current = { ...invoice, total: 650 };
+          return { status: 409, body: { message: "The total is now 650.00. Check it and try again." } };
+        }
+        current = { ...current, status: "PAID", paymentMethod: method, paidAt: "2030-01-07T05:00:00Z" };
+        return { status: 201, body: current };
+      },
+    }, "/invoices/i1");
+
+    await userEvent.selectOptions(await screen.findByLabelText("Paid by"), "UPI");
+    await userEvent.click(screen.getByRole("button", { name: "Mark ₹500 as paid" }));
+    expect(await screen.findByText(/The total is now/)).toBeVisible();
+    await userEvent.click(await screen.findByRole("button", { name: "Mark ₹650 as paid" }));
+    expect(await screen.findByText(/Paid by UPI/)).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Add charge" })).not.toBeInTheDocument();
   });
 });
 

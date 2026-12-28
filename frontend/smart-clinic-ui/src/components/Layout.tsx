@@ -3,12 +3,16 @@ import { ROLE_NAMES } from "../app/format";
 import { useAppSelector } from "../app/store";
 import type { Role } from "../app/types";
 import { useLogout } from "../features/auth/useLogout";
+import NotificationMenu from "./NotificationMenu";
 import { Button } from "./ui";
 
 const FRONT_DESK: Role[] = ["CLINIC_ADMIN", "RECEPTIONIST"];
 const LINKS: { to: string; label: string; roles: Role[] }[] = [
+  { to: "/dashboard", label: "Dashboard", roles: ["CLINIC_ADMIN"] },
+  { to: "/queue", label: "Queue", roles: ["DOCTOR"] },
   { to: "/appointments", label: "Appointments", roles: [...FRONT_DESK, "DOCTOR"] },
-  { to: "/patients", label: "Patients", roles: FRONT_DESK },
+  { to: "/patients", label: "Patients", roles: [...FRONT_DESK, "DOCTOR"] },
+  { to: "/invoices", label: "Invoices", roles: FRONT_DESK },
   { to: "/doctors", label: "Doctors", roles: ["CLINIC_ADMIN"] },
   { to: "/staff", label: "Staff", roles: ["CLINIC_ADMIN"] },
   { to: "/settings", label: "Settings", roles: ["CLINIC_ADMIN"] },
@@ -21,7 +25,7 @@ function Layout() {
 
   return (
     <>
-      <header className="border-b border-slate-200 bg-white">
+      <header className="relative border-b border-slate-200 bg-white print:hidden">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-6 gap-y-2 px-4 py-3">
           <strong>{user.clinicName}</strong>
           <nav aria-label="Main" className="flex flex-wrap gap-1">
@@ -32,10 +36,11 @@ function Layout() {
               </NavLink>
             ))}
           </nav>
-          <div className="ml-auto flex items-center gap-3">
+          <div className="ml-auto flex flex-wrap items-center gap-3">
+            <NotificationMenu />
             <span className="text-sm text-slate-600">{user.name} · {ROLE_NAMES[user.role]}</span>
             <NavLink to="/change-password" className="text-sm text-sky-800 underline">Password</NavLink>
-            <Button variant="secondary" onClick={logout}>Log out</Button>
+            <Button variant="secondary" className="whitespace-nowrap" onClick={logout}>Log out</Button>
           </div>
         </div>
       </header>

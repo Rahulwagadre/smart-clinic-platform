@@ -13,7 +13,7 @@ function LoginPage() {
   const newClinicEmail: string | undefined = useLocation().state?.email;
   const [login, { isLoading, error }] = api.useLoginMutation();
 
-  if (user) return <Navigate to="/appointments" replace />;
+  if (user) return <Navigate to="/" replace />;
 
   const submit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();

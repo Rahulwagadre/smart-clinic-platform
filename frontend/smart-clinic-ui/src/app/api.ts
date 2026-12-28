@@ -9,19 +9,29 @@ import { sessionEnded, sessionStarted } from "../features/auth/sessionSlice";
 import type { RootState } from "./store";
 import type {
   Appointment,
+  AppointmentCounts,
   ClinicSettings,
   Day,
   Doctor,
   Hours,
+  Invoice,
+  InvoiceListItem,
+  InvoiceStatus,
   Leave,
+  MonthQuery,
+  Notifications,
   Page,
   Patient,
   PatientDetails,
+  PaymentMethod,
+  QueueItem,
   Role,
   Session,
   Slot,
   Staff,
   StaffPassword,
+  Visit,
+  VisitNote,
 } from "./types";
 
 const send = fetchBaseQuery({
@@ -70,7 +80,7 @@ export interface HoursInput {
 
 export const api = createApi({
   baseQuery: sendAndRenew,
-  tagTypes: ["Staff", "Settings", "Doctors", "Schedule", "Slots", "Patients", "Appointments"],
+  tagTypes: ["Staff", "Settings", "Doctors", "Schedule", "Slots", "Patients", "Appointments", "Visits", "Invoices", "Notifications"],
   endpoints: (build) => ({
     signup: build.mutation<void, { clinicName: string; email: string; password: string; phone: string }>({
       query: (body) => post("/clinics", body),
@@ -155,9 +165,60 @@ export const api = createApi({
       query: ({ id, slotId }) => post(`/appointments/${id}/reschedule`, { slotId }),
       invalidatesTags: ["Appointments", "Slots"],
     }),
+    appointmentCounts: build.query<AppointmentCounts, string>({
+      query: (date) => ({ url: "/appointments/summary", params: { date } }),
+      providesTags: ["Appointments"],
+    }),
     changeAppointment: build.mutation<Appointment, { id: string; action: "check-in" | "cancel" | "no-show" }>({
       query: ({ id, action }) => post(`/appointments/${id}/${action}`),
       invalidatesTags: ["Appointments", "Slots"],
+    }),
+
+    patient: build.query<Patient, string>({ query: (id) => `/patients/${id}`, providesTags: ["Patients"] }),
+    newPatients: build.query<{ newPatients: number }, MonthQuery>({
+      query: (params) => ({ url: "/patients/summary", params }),
+      providesTags: ["Patients"],
+    }),
+
+    queue: build.query<QueueItem[], void>({ query: () => "/visits/queue", providesTags: ["Visits"] }),
+    visit: build.query<Visit, string>({ query: (id) => `/visits/${id}`, providesTags: ["Visits"] }),
+    history: build.query<Visit[], string>({ query: (id) => `/patients/${id}/visits`, providesTags: ["Visits"] }),
+    saveVisit: build.mutation<Visit, { id: string; note: VisitNote }>({
+      query: ({ id, note }) => put(`/visits/${id}`, note),
+      invalidatesTags: ["Visits"],
+    }),
+    completeVisit: build.mutation<Visit, string>({
+      query: (id) => post(`/visits/${id}/complete`),
+      invalidatesTags: ["Visits", "Appointments"],
+    }),
+
+    invoices: build.query<Page<InvoiceListItem>, { status?: InvoiceStatus; page: number }>({
+      query: (params) => ({ url: "/invoices", params }),
+      providesTags: ["Invoices"],
+    }),
+    invoice: build.query<Invoice, string>({ query: (id) => `/invoices/${id}`, providesTags: ["Invoices"] }),
+    addInvoiceItem: build.mutation<Invoice, { id: string; description: string; amount: number }>({
+      query: ({ id, ...body }) => post(`/invoices/${id}/items`, body),
+      invalidatesTags: ["Invoices"],
+    }),
+    removeInvoiceItem: build.mutation<Invoice, { id: string; itemId: string }>({
+      query: ({ id, itemId }) => remove(`/invoices/${id}/items/${itemId}`),
+      invalidatesTags: ["Invoices"],
+    }),
+    // A refused payment also reloads the invoice, because the total has changed or someone else took the money.
+    pay: build.mutation<Invoice, { id: string; method: PaymentMethod; amount: number }>({
+      query: ({ id, ...body }) => post(`/invoices/${id}/payments`, body),
+      invalidatesTags: ["Invoices"],
+    }),
+    revenue: build.query<{ revenue: number }, MonthQuery>({
+      query: (params) => ({ url: "/invoices/summary", params }),
+      providesTags: ["Invoices"],
+    }),
+
+    notifications: build.query<Notifications, void>({ query: () => "/notifications", providesTags: ["Notifications"] }),
+    markRead: build.mutation<void, string>({
+      query: (id) => post(`/notifications/${id}/read`),
+      invalidatesTags: ["Notifications"],
     }),
   }),
 });

@@ -3,6 +3,7 @@ package com.smartclinic.scheduling.controller;
 import com.smartclinic.scheduling.dto.AppointmentResponse;
 import com.smartclinic.scheduling.dto.BookingRequest;
 import com.smartclinic.scheduling.dto.RescheduleRequest;
+import com.smartclinic.scheduling.entity.AppointmentStatus;
 import com.smartclinic.scheduling.service.AppointmentService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
@@ -17,6 +18,7 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 @RestController
@@ -35,6 +37,12 @@ public class AppointmentController {
     public List<AppointmentResponse> listDay(@RequestParam LocalDate date,
                                              @RequestParam(required = false) UUID doctorId) {
         return service.listDay(date, doctorId);
+    }
+
+    @PreAuthorize("hasRole('CLINIC_ADMIN')")
+    @GetMapping("/summary")
+    public Map<AppointmentStatus, Long> summary(@RequestParam LocalDate date) {
+        return service.countByStatus(date);
     }
 
     @PostMapping

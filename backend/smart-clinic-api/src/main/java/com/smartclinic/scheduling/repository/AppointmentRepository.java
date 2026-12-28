@@ -21,6 +21,15 @@ public interface AppointmentRepository extends JpaRepository<Appointment, UUID> 
     @Query("select a from Appointment a join fetch a.doctor join fetch a.patient where a.id = :id")
     Optional<Appointment> findDetailed(UUID id);
 
+    @Query("select a.status as status, count(a) as total from Appointment a where a.appointmentDate = :date group by a.status")
+    List<StatusCount> countByStatus(LocalDate date);
+
+    interface StatusCount {
+        AppointmentStatus getStatus();
+
+        long getTotal();
+    }
+
     long countByDoctorIdAndAppointmentDateBetweenAndStatusIn(
             UUID doctorId, LocalDate from, LocalDate to, Collection<AppointmentStatus> statuses);
 }

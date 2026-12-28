@@ -2,7 +2,7 @@
 
 A web app where each clinic registers as its own tenant and runs its appointments, visits and billing online.
 
-**Status:** in development. Clinic registration, staff logins, doctor schedules and leave, patients, booking, rescheduling and check-in work today. Visits and billing come next.
+**Status:** in development. Clinic registration, staff logins, doctor schedules and leave, patients, booking, check-in, visit notes, prescriptions, invoices, alerts and the admin dashboard work today. A public demo comes next.
 
 ## Run it on your computer
 
@@ -27,6 +27,10 @@ npm run dev
 ```bash
 cd backend/smart-clinic-api && ./mvnw verify      # needs the database from step 1
 cd frontend/smart-clinic-ui && npm run lint && npm test
+
+# The full demo run in a real browser. It starts the API and website by itself.
+cd backend/smart-clinic-api && ./mvnw -DskipTests package
+cd frontend/smart-clinic-ui && npx playwright install chromium && npm run test:e2e
 ```
 
 ## Settings
@@ -44,7 +48,9 @@ The defaults suit local development. Set these on any server:
 
 ## How the code is organised
 
-The API is one application with three modules: `identity` (clinics, staff, login), `scheduling` (settings, doctors, slots, appointments) and `patient`. Each module has its own database schema, and other modules may only use its events. `ModuleBoundaryTest` fails the build when code crosses that line, so each module can later become its own service.
+The API is one application with five modules: `identity` (clinics, staff, login), `scheduling` (settings, doctors, slots, appointments), `patient` (patients, visits, prescriptions), `billing` (invoices, payments) and `notification` (alerts). Each module has its own database schema, and other modules may only use its events. `ModuleBoundaryTest` fails the build when code crosses that line, so each module can later become its own service.
+
+One visit shows how they work together: check-in opens a visit in `patient`, a completed visit completes the appointment in `scheduling`, and that drafts the invoice in `billing`. `notification` listens along the way. Everything happens in one transaction, so a failure leaves nothing half done.
 
 ## How double booking is prevented
 
