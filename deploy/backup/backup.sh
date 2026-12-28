@@ -7,7 +7,7 @@ INDIA=19800     # 5 hours 30 minutes ahead of UTC
 
 backup() {
     time=$(date -u +%Y-%m-%d_%H%M%S)
-    for name in smart_clinic billing notification; do
+    for name in smart_clinic billing notification patient; do
         file="/backups/${name}_$time.dump"
         pg_dump --dbname="$name" --format=custom --file="$file.part" &&
             mv "$file.part" "$file" &&

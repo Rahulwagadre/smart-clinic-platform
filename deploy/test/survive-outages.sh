@@ -50,6 +50,7 @@ book "Notification Outage"
 docker compose start notification
 wait_for_alert "Notification Outage"
 
+# With Kafka down, scheduling cannot hear about the new patient. It asks the patient service directly.
 docker compose stop kafka
 book "Kafka Outage"
 docker compose start kafka
@@ -74,9 +75,19 @@ for _ in $(seq 60); do
     after=$(invoices 2> /dev/null || echo 0)
     if [ "$after" = $((before + 1)) ]; then
         echo "The invoice arrived"
-        exit
+        break
     fi
     sleep 1
 done
-echo "Expected $((before + 1)) invoices but found $after" >&2
-exit 1
+if [ "$after" != $((before + 1)) ]; then
+    echo "Expected $((before + 1)) invoices but found $after" >&2
+    exit 1
+fi
+
+# A patient who is already known can be booked while the patient service is down.
+known=$(request "$desk" "/patients?query=Billing%20Outage" | jq -r '.items[0].id')
+docker compose stop patient
+slot=$(request "$desk" "/doctors/$doctor_id/slots?date=$date" | jq -r '[.[] | select(.available)][0].id')
+request "$desk" /appointments "{\"slotId\": \"$slot\", \"patientId\": \"$known\"}" > /dev/null
+echo "Booked a known patient without the patient service"
+docker compose start patient

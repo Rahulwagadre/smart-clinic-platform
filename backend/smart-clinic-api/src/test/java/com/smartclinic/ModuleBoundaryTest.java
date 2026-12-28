@@ -18,8 +18,6 @@ class ModuleBoundaryTest {
     static final ArchRule identityIsUsedOnlyThroughEvents = onlyEventsLeave("identity");
     @ArchTest
     static final ArchRule schedulingIsUsedOnlyThroughEvents = onlyEventsLeave("scheduling");
-    @ArchTest
-    static final ArchRule patientIsUsedOnlyThroughEvents = onlyEventsLeave("patient");
 
     private static ArchRule onlyEventsLeave(String module) {
         String all = "com.smartclinic." + module + "..";

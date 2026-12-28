@@ -3,7 +3,6 @@ package com.smartclinic.scheduling.service;
 import com.smartclinic.common.exception.ApiException;
 import com.smartclinic.common.security.CurrentUser;
 import com.smartclinic.common.security.Role;
-import com.smartclinic.patient.event.VisitCompleted;
 import com.smartclinic.scheduling.dto.AppointmentResponse;
 import com.smartclinic.scheduling.dto.BookingRequest;
 import com.smartclinic.scheduling.entity.Appointment;
@@ -19,7 +18,6 @@ import com.smartclinic.scheduling.event.AppointmentMoved;
 import com.smartclinic.scheduling.repository.AppointmentRepository;
 import com.smartclinic.scheduling.repository.DoctorRepository;
 import org.springframework.context.ApplicationEventPublisher;
-import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDate;
@@ -116,10 +114,10 @@ public class AppointmentService {
         return AppointmentResponse.from(appointment);
     }
 
-    @EventListener
+    /** The doctor has finished the visit in the patient service. */
     @Transactional
-    public void on(VisitCompleted event) {
-        Appointment appointment = find(event.appointmentId());
+    public void complete(UUID id) {
+        Appointment appointment = find(id);
         appointment.complete();
         events.publishEvent(new AppointmentCompleted(appointment.getId(), appointment.getClinicId(),
                 appointment.getPatient().getId(), appointment.getPatient().getName(),

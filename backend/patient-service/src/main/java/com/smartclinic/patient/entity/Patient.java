@@ -8,7 +8,7 @@ import java.time.LocalDate;
 import java.util.UUID;
 
 @Entity
-@Table(schema = "patient", name = "patients")
+@Table(name = "patients")
 public class Patient {
 
     @Id

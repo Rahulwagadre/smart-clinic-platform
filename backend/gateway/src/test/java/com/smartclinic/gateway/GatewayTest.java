@@ -24,6 +24,7 @@ class GatewayTest {
 
     private static final HttpServer API = echo("api");
     private static final HttpServer BILLING = echo("billing");
+    private static final HttpServer PATIENT = echo("patient");
     private static final HttpServer NOTIFICATION = echo("notification");
 
     @LocalServerPort
@@ -35,6 +36,7 @@ class GatewayTest {
     static void services(DynamicPropertyRegistry registry) {
         registry.add("app.services.api", () -> "http://localhost:" + API.getAddress().getPort());
         registry.add("app.services.billing", () -> "http://localhost:" + BILLING.getAddress().getPort());
+        registry.add("app.services.patient", () -> "http://localhost:" + PATIENT.getAddress().getPort());
         registry.add("app.services.notification", () -> "http://localhost:" + NOTIFICATION.getAddress().getPort());
     }
 
@@ -42,6 +44,7 @@ class GatewayTest {
     static void stop() {
         API.stop(0);
         BILLING.stop(0);
+        PATIENT.stop(0);
         NOTIFICATION.stop(0);
     }
 
@@ -52,7 +55,9 @@ class GatewayTest {
                 .startsWith("notification POST /api/v1/notifications/1/read ");
         assertThat(send(to("/api/v1/invoices?page=1")).body()).startsWith("billing GET /api/v1/invoices?page=1 ");
         assertThat(send(to("/api/v1/patients?query=Asha%20P").POST(HttpRequest.BodyPublishers.ofString("body"))).body())
-                .startsWith("api POST /api/v1/patients?query=Asha%20P body ");
+                .startsWith("patient POST /api/v1/patients?query=Asha%20P body ");
+        assertThat(send(to("/api/v1/visits/queue")).body()).startsWith("patient GET /api/v1/visits/queue ");
+        assertThat(send(to("/api/v1/doctors")).body()).startsWith("api GET /api/v1/doctors ");
     }
 
     @Test

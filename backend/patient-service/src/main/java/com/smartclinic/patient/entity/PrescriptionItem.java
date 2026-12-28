@@ -5,7 +5,7 @@ import org.hibernate.annotations.TenantId;
 import java.util.UUID;
 
 @Entity
-@Table(schema = "patient", name = "prescription_items")
+@Table(name = "prescription_items")
 public class PrescriptionItem {
 
     @Id

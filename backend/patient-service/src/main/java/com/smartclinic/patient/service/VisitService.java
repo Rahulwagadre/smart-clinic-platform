@@ -1,20 +1,17 @@
 package com.smartclinic.patient.service;
 
 import com.smartclinic.common.exception.ApiException;
+import com.smartclinic.common.messaging.Outbox;
 import com.smartclinic.common.security.CurrentUser;
 import com.smartclinic.patient.dto.PrescriptionItemDto;
 import com.smartclinic.patient.dto.QueueItemResponse;
 import com.smartclinic.patient.dto.VisitRequest;
 import com.smartclinic.patient.dto.VisitResponse;
-import com.smartclinic.patient.entity.Patient;
 import com.smartclinic.patient.entity.Visit;
 import com.smartclinic.patient.entity.VisitStatus;
 import com.smartclinic.patient.event.VisitCompleted;
 import com.smartclinic.patient.repository.PatientRepository;
 import com.smartclinic.patient.repository.VisitRepository;
-import com.smartclinic.scheduling.event.AppointmentCheckedIn;
-import org.springframework.context.ApplicationEventPublisher;
-import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import java.util.List;
@@ -25,22 +22,13 @@ public class VisitService {
 
     private final VisitRepository repository;
     private final PatientRepository patientRepository;
-    private final ApplicationEventPublisher events;
+    private final Outbox outbox;
 
     public VisitService(VisitRepository repository, PatientRepository patientRepository,
-                        ApplicationEventPublisher events) {
+                        Outbox outbox) {
         this.repository = repository;
         this.patientRepository = patientRepository;
-        this.events = events;
-    }
-
-    @EventListener
-    @Transactional
-    public void on(AppointmentCheckedIn event) {
-        Patient patient = patientRepository.findById(event.patientId())
-                .orElseThrow(() -> ApiException.notFound("Patient not found"));
-        repository.save(new Visit(event.appointmentId(), patient, event.doctorUserId(), event.doctorName(),
-                event.date(), event.startTime(), event.reason()));
+        this.outbox = outbox;
     }
 
     /** Patients who are waiting for the signed-in doctor. A visit left open yesterday stays in the list. */
@@ -83,7 +71,8 @@ public class VisitService {
         Visit visit = findOwn(id);
         visit.complete();
         repository.saveAndFlush(visit);
-        events.publishEvent(new VisitCompleted(id, visit.getClinicId(), visit.getAppointmentId()));
+        outbox.save(Topics.PATIENTS, visit.getAppointmentId(), visit.getClinicId(),
+                new VisitCompleted(id, visit.getClinicId(), visit.getAppointmentId()));
         return VisitResponse.from(visit);
     }
 

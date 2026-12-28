@@ -10,7 +10,7 @@ function InvoicesPage() {
   const [page, setPage] = useState(0);
   const { data, error } = api.useInvoicesQuery(
     { status: status || undefined, page },
-    { refetchOnMountOrArgChange: true, pollingInterval: 30_000, skipPollingIfUnfocused: true },
+    { refetchOnMountOrArgChange: true, pollingInterval: 5_000, skipPollingIfUnfocused: true },
   );
 
   return (

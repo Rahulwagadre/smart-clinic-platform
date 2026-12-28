@@ -6,7 +6,7 @@ import { ErrorMessage, Loading, PageTitle, Table } from "../../components/ui";
 function QueuePage() {
   const { data: queue, error } = api.useQueueQuery(undefined, {
     refetchOnMountOrArgChange: true,
-    pollingInterval: 15_000,
+    pollingInterval: 5_000,
     skipPollingIfUnfocused: true,
   });
 

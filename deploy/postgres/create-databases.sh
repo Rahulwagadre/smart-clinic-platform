@@ -19,3 +19,4 @@ EOF
 psql -v ON_ERROR_STOP=1 -c "REVOKE CONNECT ON DATABASE smart_clinic FROM PUBLIC"
 create billing "$BILLING_DB_PASSWORD"
 create notification "$NOTIFICATION_DB_PASSWORD"
+create patient "$PATIENT_DB_PASSWORD"

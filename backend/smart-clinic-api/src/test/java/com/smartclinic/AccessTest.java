@@ -94,9 +94,6 @@ class AccessTest extends ApiTest {
         String doctorId = newDoctor(clinic);
         String receptionist = newStaff(clinic, "RECEPTIONIST").token();
         String doctor = newStaff(clinic, "DOCTOR").token();
-        String patient = """
-                {"name": "Asha", "phone": "9000000002"}
-                """;
 
         for (String token : new String[]{receptionist, doctor}) {
             get("/staff", token).andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("FORBIDDEN"));
@@ -105,8 +102,6 @@ class AccessTest extends ApiTest {
                     .andExpect(status().isForbidden());
             get("/doctors", token).andExpect(status().isOk());
         }
-        post("/patients", receptionist, patient).andExpect(status().isCreated());
-        post("/patients", doctor, patient).andExpect(status().isForbidden());
     }
 
     @Test

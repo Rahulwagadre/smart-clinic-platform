@@ -23,6 +23,7 @@ Then open http://localhost:5173. The script builds everything, starts all parts 
 | Main API | `backend/smart-clinic-api` | 8081 |
 | Notification service | `backend/notification-service` | 8082 |
 | Billing service | `backend/billing-service` | 8083 |
+| Patient service | `backend/patient-service` | 8084 |
 
 To work on one service, start it from your IDE and leave the others running.
 
@@ -46,7 +47,7 @@ The defaults suit local development. Set these on any server:
 | `DB_URL`, `DB_USERNAME`, `DB_PASSWORD` | PostgreSQL connection, one database per service |
 | `KAFKA_SERVERS` | Kafka address |
 | `JWKS_URL` | Where the gateway and the other services get the public key that checks logins |
-| `API_URL`, `BILLING_URL`, `NOTIFICATION_URL` | Where the gateway finds the services |
+| `API_URL`, `BILLING_URL`, `PATIENT_URL`, `NOTIFICATION_URL` | Where the gateway finds the services. The main API also needs `PATIENT_URL`. |
 | `JWT_PRIVATE_KEY` | Key that signs logins. Create one with `openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048`. Never commit it. |
 | `JWT_TTL` | How long an access token lasts (default `15m`). The website renews it by itself. |
 | `REFRESH_TOKEN_TTL` | How long a login lasts (default `7d`) |
@@ -59,10 +60,11 @@ The defaults suit local development. Set these on any server:
 The app is being split from one application into services, one at a time.
 
 - **Gateway:** the one address that browsers call. It turns away false tokens and sends each request to the right service.
-- **Main API:** still holds three modules: `identity` (clinics, staff, login), `scheduling` (settings, doctors, slots, appointments) and `patient` (patients, visits, prescriptions). Each has its own database schema, and other modules may only use its events. `ModuleBoundaryTest` fails the build when code crosses that line.
+- **Main API:** still holds two modules: `identity` (clinics, staff, login) and `scheduling` (settings, doctors, slots, appointments). Each has its own database schema, and other modules may only use its events. `ModuleBoundaryTest` fails the build when code crosses that line.
+- **Patient service:** patients, visits and prescriptions. A visit opens when a patient is checked in.
 - **Billing service:** drafts an invoice when a visit is completed, and records payments.
 - **Notification service:** turns events into alerts.
-- Both have their own database and keep a small copy of what they need, so they never have to ask the main API.
+- Each service has its own database and keeps a small copy of what it needs from others.
 - **common:** a small library with the login check, the clinic filter, the error format, and sending and receiving events.
 
 ## How events travel without getting lost
@@ -72,7 +74,11 @@ The app is being split from one application into services, one at a time.
 3. The receiver saves its work and the event ID together. An event that arrives twice gives one invoice and one alert.
 4. An event that cannot be handled is tried three more times and then moved to a topic that ends in `-dlt`, so it does not hold up the others.
 
-The example messages in `backend/event-contracts` are checked by both sides, so a change that would break the other service fails a build. CI also stops the notification service, Kafka and billing in turn, keeps booking and treating patients, and expects every alert and invoice afterwards.
+The example messages in `backend/event-contracts` are checked by both sides, so a change that would break the other service fails a build. CI also stops the notification service, Kafka, billing and the patient service in turn, keeps booking and treating patients, and expects every alert and invoice afterwards.
+
+## When a service asks another directly
+
+There is one direct call. A receptionist often books seconds after adding a patient, before the event has arrived. Scheduling then asks the patient service through OpenFeign, with the user's own login, so the same clinic and role rules apply. Resilience4j limits the call to 2 seconds and one more try, and stops calling for 15 seconds after repeated failures. Known patients can be booked even when the patient service is down.
 
 ## How double booking is prevented
 

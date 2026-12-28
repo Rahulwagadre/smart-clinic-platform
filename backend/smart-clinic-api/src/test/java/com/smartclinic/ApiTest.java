@@ -1,6 +1,8 @@
 package com.smartclinic;
 
 import com.jayway.jsonpath.JsonPath;
+import com.smartclinic.scheduling.messaging.SchedulingListener;
+import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -12,6 +14,8 @@ import org.springframework.context.annotation.Primary;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
@@ -53,10 +57,20 @@ abstract class ApiTest {
     MockMvc mvc;
     @Autowired
     TestClock clock;
+    @Autowired
+    SchedulingListener schedulingListener;
+
+    static final PatientServiceStub PATIENT_SERVICE = new PatientServiceStub();
+
+    @DynamicPropertySource
+    static void patientService(DynamicPropertyRegistry registry) {
+        registry.add("app.services.patient", PATIENT_SERVICE::url);
+    }
 
     @BeforeEach
-    void resetClock() {
+    void reset() {
         clock.reset();
+        PATIENT_SERVICE.reset();
     }
 
     record TestClinic(String email, String token) {
@@ -145,13 +159,26 @@ abstract class ApiTest {
         return doctorId;
     }
 
+    /** The patient service has announced a new patient. */
     String newPatient(TestClinic clinic, String name) throws Exception {
-        return read(post("/patients", clinic.token(), """
-                {"name": "%s", "phone": "9000000002"}
-                """.formatted(name)).andExpect(status().isCreated()), "$.id");
+        String id = UUID.randomUUID().toString();
+        receive(clinic, "PatientSaved", """
+                {"patientId": "%s", "name": "%s", "phone": "9000000002"}
+                """.formatted(id, name));
+        return id;
     }
 
-    record TestVisit(TestStaff doctor, String doctorId, String patientId, String appointmentId, String visitId) {
+    /** Hands over an event as if it had arrived from the patient service through Kafka. */
+    void receive(TestClinic clinic, String type, String payload) throws Exception {
+        String clinicId = read(get("/me", clinic.token()), "$.clinicId");
+        ConsumerRecord<String, String> message = new ConsumerRecord<>("patient.events", 0, 0, "key", payload);
+        message.headers().add("eventId", UUID.randomUUID().toString().getBytes());
+        message.headers().add("eventType", type.getBytes());
+        message.headers().add("clinicId", clinicId.getBytes());
+        schedulingListener.on(message);
+    }
+
+    record TestVisit(TestStaff doctor, String doctorId, String patientId, String appointmentId) {
     }
 
     /** A patient is booked at 09:00 today with a doctor who charges 500, and has arrived. */
@@ -164,21 +191,15 @@ abstract class ApiTest {
                 """).andExpect(status().isOk());
         put("/doctors/" + doctorId + "/availability/MONDAY", clinic.token(), HOURS).andExpect(status().isOk());
         String patientId = newPatient(clinic, "Asha");
-        return checkIn(clinic, doctor, doctorId, patientId, "09:00");
-    }
-
-    TestVisit checkIn(TestClinic clinic, TestStaff doctor, String doctorId, String patientId, String time) throws Exception {
-        String appointmentId = read(book(clinic, slotAt(clinic, doctorId, MONDAY, time), patientId)
+        String appointmentId = read(book(clinic, slotAt(clinic, doctorId, MONDAY, "09:00"), patientId)
                 .andExpect(status().isCreated()), "$.id");
         post("/appointments/" + appointmentId + "/check-in", clinic.token(), null).andExpect(status().isOk());
-        List<String> visitIds = read(get("/visits/queue", doctor.token()).andExpect(status().isOk()),
-                "$[?(@.startTime == '" + time + ":00')].visitId");
-        return new TestVisit(doctor, doctorId, patientId, appointmentId, visitIds.getFirst());
+        return new TestVisit(doctor, doctorId, patientId, appointmentId);
     }
 
-    void completeVisit(TestVisit visit) throws Exception {
-        put("/visits/" + visit.visitId(), visit.doctor().token(), VISIT_NOTE).andExpect(status().isOk());
-        post("/visits/" + visit.visitId() + "/complete", visit.doctor().token(), null).andExpect(status().isOk());
+    /** The doctor has completed the visit in the patient service. */
+    void completeVisit(TestClinic clinic, TestVisit visit) throws Exception {
+        receive(clinic, "VisitCompleted", "{\"appointmentId\": \"" + visit.appointmentId() + "\"}");
     }
 
     ResultActions slots(TestClinic clinic, String doctorId, LocalDate date) throws Exception {
@@ -207,15 +228,6 @@ abstract class ApiTest {
             return results;
         }
     }
-
-    static final String VISIT_NOTE = """
-            {"temperatureF": 101.2, "bloodPressure": "120/80", "pulse": 88, "weightKg": 61.5,
-             "notes": "Fever for two days", "diagnosis": "Viral fever",
-             "prescription": [
-               {"medicine": "Paracetamol 500 mg", "dose": "1 tablet", "frequency": "3 times a day", "days": 3,
-                "instructions": "After food"},
-               {"medicine": "Rehydration salts"}]}
-            """;
 
     static final String HOURS = """
             {"startTime": "09:00", "endTime": "11:00", "breakStart": "10:00", "breakEnd": "10:30"}

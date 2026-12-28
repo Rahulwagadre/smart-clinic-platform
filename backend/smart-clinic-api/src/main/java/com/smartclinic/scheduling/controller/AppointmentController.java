@@ -5,6 +5,7 @@ import com.smartclinic.scheduling.dto.BookingRequest;
 import com.smartclinic.scheduling.dto.RescheduleRequest;
 import com.smartclinic.scheduling.entity.AppointmentStatus;
 import com.smartclinic.scheduling.service.AppointmentService;
+import com.smartclinic.scheduling.service.PatientRefService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -27,9 +28,11 @@ import java.util.UUID;
 public class AppointmentController {
 
     private final AppointmentService service;
+    private final PatientRefService patientRefService;
 
-    public AppointmentController(AppointmentService service) {
+    public AppointmentController(AppointmentService service, PatientRefService patientRefService) {
         this.service = service;
+        this.patientRefService = patientRefService;
     }
 
     @PreAuthorize("hasAnyRole('CLINIC_ADMIN', 'RECEPTIONIST', 'DOCTOR')")
@@ -48,6 +51,8 @@ public class AppointmentController {
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public AppointmentResponse book(@Valid @RequestBody BookingRequest request) {
+        // Before the booking starts, because no database connection should wait for another service.
+        patientRefService.ensureKnown(request.patientId());
         return service.book(request);
     }
 
