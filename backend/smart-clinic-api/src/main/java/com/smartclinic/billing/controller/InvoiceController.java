@@ -7,7 +7,7 @@ import com.smartclinic.billing.dto.InvoiceSummary;
 import com.smartclinic.billing.dto.PaymentRequest;
 import com.smartclinic.billing.entity.InvoiceStatus;
 import com.smartclinic.billing.service.InvoiceService;
-import com.smartclinic.common.web.PageResponse;
+import com.smartclinic.common.PageResponse;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;

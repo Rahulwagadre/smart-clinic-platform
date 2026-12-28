@@ -78,8 +78,12 @@ test("a patient goes from booking to paid invoice", async ({ page: admin, browse
     await expect(figure(admin, "Completed")).toHaveText("1");
     await expect(figure(admin, "New patients")).toHaveText("1");
     await expect(figure(admin, "Money received")).toHaveText("₹750");
-    await admin.getByText("Alerts").click();
-    await admin.getByRole("button", { name: /Vikram Shah paid ₹750/ }).click();
+    // Alerts travel through Kafka, so they arrive a moment later.
+    await expect(async () => {
+      await admin.reload();
+      await admin.getByText("Alerts").click();
+      await admin.getByRole("button", { name: /Vikram Shah paid ₹750/ }).click({ timeout: 1_000 });
+    }).toPass();
     await expect(admin.getByRole("heading", { name: "Invoice 1" })).toBeVisible();
   });
 });

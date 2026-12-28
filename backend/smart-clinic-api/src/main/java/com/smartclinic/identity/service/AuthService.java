@@ -2,7 +2,7 @@ package com.smartclinic.identity.service;
 
 import com.smartclinic.common.exception.ApiException;
 import com.smartclinic.common.security.CurrentUser;
-import com.smartclinic.common.security.JwtService;
+import com.smartclinic.identity.security.JwtService;
 import com.smartclinic.identity.dto.ChangePasswordRequest;
 import com.smartclinic.identity.dto.DemoAccountResponse;
 import com.smartclinic.identity.dto.LoginRequest;

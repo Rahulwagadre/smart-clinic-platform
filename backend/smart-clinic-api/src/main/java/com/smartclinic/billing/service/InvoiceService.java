@@ -14,7 +14,7 @@ import com.smartclinic.billing.repository.InvoiceRepository;
 import com.smartclinic.billing.repository.PatientRefRepository;
 import com.smartclinic.common.MonthRange;
 import com.smartclinic.common.exception.ApiException;
-import com.smartclinic.common.web.PageResponse;
+import com.smartclinic.common.PageResponse;
 import com.smartclinic.patient.event.PatientSaved;
 import com.smartclinic.scheduling.event.AppointmentCompleted;
 import org.springframework.context.ApplicationEventPublisher;

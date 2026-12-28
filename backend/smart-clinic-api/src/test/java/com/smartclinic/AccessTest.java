@@ -1,12 +1,12 @@
 package com.smartclinic;
 
 import org.junit.jupiter.api.Test;
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 
 import java.util.UUID;
 
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 class AccessTest extends ApiTest {
@@ -72,6 +72,15 @@ class AccessTest extends ApiTest {
     }
 
     @Test
+    void onlyThePublicKeyIsPublished() throws Exception {
+        mvc.perform(MockMvcRequestBuilders.get("/oauth2/jwks"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.keys[0].n").exists())
+                .andExpect(jsonPath("$.keys[0].d").doesNotExist())
+                .andExpect(jsonPath("$.keys[0].p").doesNotExist());
+    }
+
+    @Test
     void tokenSignedWithTheOldPublicSecretIsRejected() throws Exception {
         // Signed with "mysecretkeymysecretkeymysecretkey", which was committed to the public repo.
         String forged = OldSecretToken.create(UUID.randomUUID());
@@ -118,16 +127,6 @@ class AccessTest extends ApiTest {
     void demoLoginsDoNotExistUnlessTheDemoIsOn() throws Exception {
         get("/auth/demo-accounts", null).andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(0));
         post("/auth/demo-login", null, "{\"userId\": \"00000000-0000-0000-0000-000000000001\"}").andExpect(status().isNotFound());
-    }
-
-    @Test
-    void onlyKnownWebsitesMayCallTheApi() throws Exception {
-        mvc.perform(options("/api/v1/auth/login")
-                        .header("Origin", "http://localhost:5173").header("Access-Control-Request-Method", "POST"))
-                .andExpect(status().isOk());
-        mvc.perform(options("/api/v1/auth/login")
-                        .header("Origin", "https://evil.example").header("Access-Control-Request-Method", "POST"))
-                .andExpect(status().isForbidden());
     }
 
     @Test

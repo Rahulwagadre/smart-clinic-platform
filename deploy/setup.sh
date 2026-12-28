@@ -16,13 +16,16 @@ fi
 
 umask 077
 db_password=$(openssl rand -hex 24)
+notification_db_password=$(openssl rand -hex 24)
 jwt_private_key=$(openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 2>/dev/null | grep -v -- '-----' | tr -d '\n')
 cat > .env <<EOF
 API_DOMAIN=$1
 SITE_ORIGIN=${2%/}
 DEMO_ENABLED=true
-API_IMAGE=
+IMAGES=ghcr.io/rahulwagadre
+VERSION=
 DB_PASSWORD=$db_password
+NOTIFICATION_DB_PASSWORD=$notification_db_password
 JWT_PRIVATE_KEY=$jwt_private_key
 EOF
 echo "Created deploy/.env. It holds secrets: never commit or share it."

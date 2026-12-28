@@ -1,0 +1,40 @@
+spring:
+  application:
+    name: notification-service
+
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/smart_clinic_notification}
+    username: ${DB_USERNAME:postgres}
+    password: ${DB_PASSWORD:postgres}
+
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+
+  kafka:
+    bootstrap-servers: ${KAFKA_SERVERS:localhost:9092}
+    consumer:
+      group-id: notification-service
+      # A new service starts with the oldest event that Kafka still has.
+      auto-offset-reset: earliest
+
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: smart-clinic
+          jwk-set-uri: ${JWKS_URL:http://localhost:8081/oauth2/jwks}
+
+server:
+  port: ${PORT:8082}
+
+logging:
+  pattern:
+    correlation: "[%X{requestId:-}] "
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info

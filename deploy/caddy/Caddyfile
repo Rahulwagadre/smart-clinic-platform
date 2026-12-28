@@ -1,10 +1,10 @@
 {$API_DOMAIN} {
 	encode gzip
 
-	# Only the API and the health check are public.
+	# Only the gateway is public.
 	@public path /api/* /health
 	handle @public {
-		reverse_proxy api:8080
+		reverse_proxy gateway:8080
 	}
 	handle {
 		respond 404

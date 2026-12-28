@@ -1,16 +1,19 @@
 #!/bin/sh
-# Saves the database every night at 23:45 in India, before the demo data is reset, and keeps 7 days.
+# Saves every database each night at 23:45 in India, before the demo data is reset, and keeps 7 days.
 # "backup.sh now" makes one backup and stops.
 
 BACKUP_AT=85500 # 23:45, in seconds after midnight
 INDIA=19800     # 5 hours 30 minutes ahead of UTC
 
 backup() {
-    file="/backups/smart_clinic_$(date -u +%Y-%m-%d_%H%M%S).dump"
-    pg_dump --format=custom --file="$file.part" &&
-        mv "$file.part" "$file" &&
-        find /backups -name '*.dump' -mtime +6 -delete &&
-        echo "Saved $file"
+    time=$(date -u +%Y-%m-%d_%H%M%S)
+    for name in smart_clinic notification; do
+        file="/backups/${name}_$time.dump"
+        pg_dump --dbname="$name" --format=custom --file="$file.part" &&
+            mv "$file.part" "$file" &&
+            echo "Saved $file" || return 1
+    done
+    find /backups -name '*.dump' -mtime +6 -delete
 }
 
 if [ "$1" = now ]; then
