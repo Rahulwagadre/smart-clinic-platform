@@ -22,7 +22,7 @@ function ChangePasswordPage() {
     const { data } = await changePassword({ currentPassword, newPassword });
     if (data) {
       dispatch(sessionStarted(data));
-      navigate("/appointments");
+      navigate("/");
     }
   };
 

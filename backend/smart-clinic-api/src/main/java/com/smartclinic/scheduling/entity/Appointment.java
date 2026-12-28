@@ -104,6 +104,13 @@ public class Appointment {
         change(AppointmentStatus.NO_SHOW);
     }
 
+    public void complete() {
+        if (status != AppointmentStatus.CHECKED_IN) {
+            throw ApiException.conflict("WRONG_STATUS", "Only a checked-in appointment can be completed");
+        }
+        change(AppointmentStatus.COMPLETED);
+    }
+
     private void useSlot(AppointmentSlot slot) {
         slotId = slot.getId();
         doctor = slot.getDoctor();
@@ -127,6 +134,10 @@ public class Appointment {
 
     public UUID getId() {
         return id;
+    }
+
+    public UUID getClinicId() {
+        return clinicId;
     }
 
     public UUID getSlotId() {

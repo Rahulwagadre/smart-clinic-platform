@@ -31,10 +31,7 @@ class MigrationTest {
 
     @Test
     void existingDataSurvivesTheUpgrade() {
-        server.execute("DROP DATABASE IF EXISTS " + DATABASE);
-        server.execute("CREATE DATABASE " + DATABASE);
-        old = new JdbcTemplate(new DriverManagerDataSource(
-                url.substring(0, url.lastIndexOf('/') + 1) + DATABASE, username, password));
+        createDatabase();
         migrateTo("5");
         old.execute("""
                 INSERT INTO clinics (id, name, email, phone)
@@ -63,6 +60,40 @@ class MigrationTest {
         assertThat(count("scheduling.doctor_availability" + clinic)).isEqualTo(1);
         assertThat(count("scheduling.appointment_slots" + clinic + " AND status = 'BOOKED'")).isEqualTo(1);
         assertThat(count("scheduling.appointment_slots" + clinic + " AND status = 'OPEN'")).isEqualTo(1);
+    }
+
+    @Test
+    void patientsWhoAreCheckedInDuringTheUpgradeGetAVisit() {
+        createDatabase();
+        migrateTo("7");
+        old.execute("""
+                INSERT INTO scheduling.doctors (id, clinic_id, user_id, name, specialization, active)
+                VALUES ('00000000-0000-0000-0000-0000000000d1', '00000000-0000-0000-0000-0000000000c1', gen_random_uuid(), 'Dr', 'General', true);
+                INSERT INTO patient.patients (id, clinic_id, name, phone, created_by, created_at, updated_at)
+                VALUES ('00000000-0000-0000-0000-0000000000e1', '00000000-0000-0000-0000-0000000000c1', 'Asha', '9', gen_random_uuid(), now(), now());
+                INSERT INTO scheduling.patient_refs (id, clinic_id, name, phone)
+                VALUES ('00000000-0000-0000-0000-0000000000e1', '00000000-0000-0000-0000-0000000000c1', 'Asha', '9');
+                INSERT INTO scheduling.appointment_slots (id, clinic_id, doctor_id, slot_date, start_time, end_time, status)
+                VALUES ('00000000-0000-0000-0000-0000000000f1', '00000000-0000-0000-0000-0000000000c1',
+                        '00000000-0000-0000-0000-0000000000d1', '2026-01-05', '09:00', '09:30', 'BOOKED');
+                INSERT INTO scheduling.appointments (id, clinic_id, slot_id, doctor_id, patient_id, appointment_date, start_time,
+                                                     end_time, status, consultation_fee, version, created_by, created_at, updated_at)
+                VALUES (gen_random_uuid(), '00000000-0000-0000-0000-0000000000c1', '00000000-0000-0000-0000-0000000000f1',
+                        '00000000-0000-0000-0000-0000000000d1', '00000000-0000-0000-0000-0000000000e1', '2026-01-05', '09:00',
+                        '09:30', 'CHECKED_IN', 500, 0, gen_random_uuid(), now(), now());
+                """);
+
+        migrateTo("latest");
+
+        assertThat(count("patient.visits WHERE status = 'OPEN' AND doctor_user_id IS NOT NULL")).isEqualTo(1);
+        assertThat(count("billing.patient_refs WHERE name = 'Asha'")).isEqualTo(1);
+    }
+
+    private void createDatabase() {
+        server.execute("DROP DATABASE IF EXISTS " + DATABASE);
+        server.execute("CREATE DATABASE " + DATABASE);
+        old = new JdbcTemplate(new DriverManagerDataSource(
+                url.substring(0, url.lastIndexOf('/') + 1) + DATABASE, username, password));
     }
 
     private void migrateTo(String target) {

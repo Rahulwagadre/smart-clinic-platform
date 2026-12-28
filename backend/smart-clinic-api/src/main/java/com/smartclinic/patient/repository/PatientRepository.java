@@ -5,9 +5,12 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
+import java.time.Instant;
 import java.util.UUID;
 
 public interface PatientRepository extends JpaRepository<Patient, UUID> {
+
+    long countByCreatedAtGreaterThanEqualAndCreatedAtLessThan(Instant start, Instant end);
 
     /** {@code pattern} is lower case, with LIKE wildcards already escaped by a backslash. */
     @Query("""

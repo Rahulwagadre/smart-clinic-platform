@@ -1,6 +1,6 @@
 import { Link } from "react-router-dom";
 import { api } from "../../app/api";
-import { formatFee } from "../../app/format";
+import { formatMoney } from "../../app/format";
 import { ErrorMessage, Loading, PageTitle, Table } from "../../components/ui";
 
 function DoctorsPage() {
@@ -20,7 +20,7 @@ function DoctorsPage() {
             <tr key={doctor.id}>
               <td>{doctor.name}{!doctor.active && " (turned off)"}</td>
               <td>{doctor.specialization}</td>
-              <td>{formatFee(doctor.consultationFee)}</td>
+              <td>{formatMoney(doctor.consultationFee)}</td>
               <td>
                 <Link to={`/doctors/${doctor.id}`} className="text-sky-800 underline">
                   Set hours and leave<span className="sr-only"> for {doctor.name}</span>

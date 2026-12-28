@@ -5,13 +5,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.test.web.servlet.ResultActions;
 
 import java.time.LocalDate;
-import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
-import java.util.concurrent.Callable;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.Future;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -147,16 +141,5 @@ class AppointmentTest extends ApiTest {
 
     private ResultActions reschedule(String appointmentId, String slotId) throws Exception {
         return post("/appointments/" + appointmentId + "/reschedule", clinic.token(), "{\"slotId\": \"" + slotId + "\"}");
-    }
-
-    /** Starts all calls together and waits for every answer. */
-    private static <T> List<T> inParallel(int times, Callable<T> call) throws Exception {
-        try (ExecutorService executor = Executors.newFixedThreadPool(times)) {
-            List<T> results = new ArrayList<>();
-            for (Future<T> future : executor.invokeAll(Collections.nCopies(times, call))) {
-                results.add(future.get());
-            }
-            return results;
-        }
     }
 }

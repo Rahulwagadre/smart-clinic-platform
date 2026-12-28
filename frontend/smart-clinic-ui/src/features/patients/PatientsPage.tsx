@@ -1,21 +1,23 @@
 import { useDeferredValue, useState } from "react";
+import { Link } from "react-router-dom";
 import { api } from "../../app/api";
 import { formatDate } from "../../app/format";
+import { useAppSelector } from "../../app/store";
 import type { Patient } from "../../app/types";
-import { Button, Card, ErrorMessage, Loading, PageTitle, Table, TextField } from "../../components/ui";
+import { Button, Card, ErrorMessage, Loading, PageTitle, Pager, Table, TextField } from "../../components/ui";
 import PatientForm from "./PatientForm";
 
 function PatientsPage() {
+  const isDoctor = useAppSelector((state) => state.session.user?.role === "DOCTOR");
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(0);
   const [editing, setEditing] = useState<Patient | "new" | null>(null);
   const { data, error } = api.usePatientsQuery({ query: useDeferredValue(search), page });
-  const lastPage = data ? Math.max(0, Math.ceil(data.total / data.size) - 1) : 0;
 
   return (
     <>
       <PageTitle title="Patients">
-        <Button onClick={() => setEditing("new")}>Add patient</Button>
+        {!isDoctor && <Button onClick={() => setEditing("new")}>Add patient</Button>}
       </PageTitle>
       <div className="space-y-5">
         {editing && (
@@ -44,20 +46,20 @@ function PatientsPage() {
                   <td>{patient.dateOfBirth ? formatDate(patient.dateOfBirth) : "–"}</td>
                   <td>{patient.allergies ?? "–"}</td>
                   <td>
-                    <Button variant="secondary" aria-label={`Edit ${patient.name}`} onClick={() => setEditing(patient)}>
-                      Edit
-                    </Button>
+                    {isDoctor ? (
+                      <Link to={`/patients/${patient.id}`} className="text-sky-800 underline">
+                        Past visits<span className="sr-only"> of {patient.name}</span>
+                      </Link>
+                    ) : (
+                      <Button variant="secondary" aria-label={`Edit ${patient.name}`} onClick={() => setEditing(patient)}>
+                        Edit
+                      </Button>
+                    )}
                   </td>
                 </tr>
               ))}
             </Table>
-            {lastPage > 0 && (
-              <nav aria-label="Pages" className="flex items-center gap-3">
-                <Button variant="secondary" disabled={page === 0} onClick={() => setPage(page - 1)}>Previous</Button>
-                Page {page + 1} of {lastPage + 1}
-                <Button variant="secondary" disabled={page >= lastPage} onClick={() => setPage(page + 1)}>Next</Button>
-              </nav>
-            )}
+            <Pager result={data} onChange={setPage} />
           </>
         )}
       </div>

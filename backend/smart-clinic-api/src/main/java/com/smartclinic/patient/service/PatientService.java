@@ -1,9 +1,11 @@
 package com.smartclinic.patient.service;
 
+import com.smartclinic.common.MonthRange;
 import com.smartclinic.common.exception.ApiException;
 import com.smartclinic.common.web.PageResponse;
 import com.smartclinic.patient.dto.PatientRequest;
 import com.smartclinic.patient.dto.PatientResponse;
+import com.smartclinic.patient.dto.PatientSummary;
 import com.smartclinic.patient.entity.Patient;
 import com.smartclinic.patient.event.PatientSaved;
 import com.smartclinic.patient.repository.PatientRepository;
@@ -12,6 +14,8 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import java.time.YearMonth;
+import java.time.ZoneId;
 import java.util.Locale;
 import java.util.UUID;
 
@@ -36,6 +40,12 @@ public class PatientService {
     @Transactional(readOnly = true)
     public PatientResponse get(UUID id) {
         return PatientResponse.from(find(id));
+    }
+
+    @Transactional(readOnly = true)
+    public PatientSummary summary(YearMonth month, ZoneId zone) {
+        MonthRange range = MonthRange.of(month, zone);
+        return new PatientSummary(repository.countByCreatedAtGreaterThanEqualAndCreatedAtLessThan(range.start(), range.end()));
     }
 
     @Transactional
