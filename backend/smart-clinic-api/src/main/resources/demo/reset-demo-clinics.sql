@@ -45,7 +45,6 @@ DECLARE
     extra NUMERIC;
     paid BOOLEAN;
 BEGIN
-    DELETE FROM notification.notifications WHERE clinic_id = ANY (demo_clinics);
     DELETE FROM billing.payments WHERE clinic_id = ANY (demo_clinics);
     DELETE FROM billing.invoice_items WHERE clinic_id = ANY (demo_clinics);
     DELETE FROM billing.invoices WHERE clinic_id = ANY (demo_clinics);
@@ -70,6 +69,11 @@ BEGIN
         admin_user := pg_temp.demo_id('admin-' || c);
         desk_user := pg_temp.demo_id('desk-' || c);
         invoice_number := 0;
+
+        -- The notification service deletes the clinic's alerts, then creates new ones from the events below.
+        -- All of them share one key, so Kafka keeps them in order.
+        INSERT INTO outbox_events (topic, event_type, event_key, clinic_id, payload)
+        VALUES ('demo.events', 'DemoClinicReset', clinic, clinic, '{}');
 
         IF c = 1 THEN
             doctor_names := ARRAY['Dr Meera Rao', 'Dr Sameer Khan'];
@@ -186,8 +190,9 @@ BEGIN
                             cases[kind][1], 'OPEN', 0, desk_user, moment, moment);
 
                     IF statuses[n] = 'CHECKED_IN' THEN
-                        INSERT INTO notification.notifications (id, clinic_id, user_id, text, link, created_at)
-                        VALUES (gen_random_uuid(), clinic, doctor_user, patient_names[who] || ' has arrived', '/queue', now());
+                        INSERT INTO outbox_events (topic, event_type, event_key, clinic_id, payload)
+                        VALUES ('demo.events', 'AppointmentCheckedIn', clinic, clinic,
+                                json_build_object('doctorUserId', doctor_user, 'patientName', patient_names[who]));
                         CONTINUE;
                     END IF;
 
@@ -223,12 +228,10 @@ BEGIN
                     END IF;
 
                     IF days_ago = 0 THEN
-                        INSERT INTO notification.notifications (id, clinic_id, role, text, link, created_at)
-                        VALUES (gen_random_uuid(), clinic, CASE WHEN paid THEN 'CLINIC_ADMIN' ELSE 'RECEPTIONIST' END,
-                                CASE WHEN paid
-                                    THEN patient_names[who] || ' paid ₹' || (fees[doctor] + extra)::numeric(12, 2) || ' (invoice ' || invoice_number || ')'
-                                    ELSE 'Invoice ready for ' || patient_names[who] END,
-                                CASE WHEN paid THEN '/invoices/' || invoice ELSE '/invoices' END, now());
+                        INSERT INTO outbox_events (topic, event_type, event_key, clinic_id, payload)
+                        SELECT 'demo.events', CASE WHEN paid THEN 'InvoicePaid' ELSE 'AppointmentCompleted' END, clinic, clinic,
+                               json_build_object('patientName', patient_names[who], 'invoiceId', invoice, 'number', invoice_number,
+                                                 'amount', (fees[doctor] + extra)::numeric(12, 2));
                     END IF;
                 END LOOP;
             END LOOP;

@@ -1,7 +1,6 @@
 package com.smartclinic;
 
 import com.smartclinic.billing.repository.InvoiceRepository;
-import com.smartclinic.notification.repository.NotificationRepository;
 import com.smartclinic.patient.repository.PatientRepository;
 import com.smartclinic.patient.repository.VisitRepository;
 import com.smartclinic.scheduling.repository.AppointmentRepository;
@@ -30,8 +29,6 @@ class TenantIsolationTest extends ApiTest {
     VisitRepository visitRepository;
     @Autowired
     InvoiceRepository invoiceRepository;
-    @Autowired
-    NotificationRepository notificationRepository;
 
     private TestClinic clinicA;
     private TestClinic clinicB;
@@ -92,10 +89,9 @@ class TenantIsolationTest extends ApiTest {
     }
 
     @Test
-    void visitsInvoicesAndNotificationsStayInTheirClinic() throws Exception {
+    void visitsAndInvoicesStayInTheirClinic() throws Exception {
         TestVisit visitOfB = checkedInVisit(clinicB);
         String doctorOfA = newStaff(clinicA, "DOCTOR").token();
-        String receptionistOfA = newStaff(clinicA, "RECEPTIONIST").token();
         String visit = "/visits/" + visitOfB.visitId();
         put(visit, doctorOfA, VISIT_NOTE).andExpect(status().isNotFound());
         post(visit + "/complete", doctorOfA, null).andExpect(status().isNotFound());
@@ -113,11 +109,6 @@ class TenantIsolationTest extends ApiTest {
         post(invoice + "/items", token, "{\"description\": \"X\", \"amount\": 1}").andExpect(status().isNotFound());
         call(HttpMethod.DELETE, invoice + "/items/" + itemOfB, token, null).andExpect(status().isNotFound());
         post(invoice + "/payments", token, "{\"method\": \"CASH\", \"amount\": 500}").andExpect(status().isNotFound());
-
-        String receptionistOfB = newStaff(clinicB, "RECEPTIONIST").token();
-        String notificationOfB = read(get("/notifications", receptionistOfB), "$.items[0].id");
-        get("/notifications", receptionistOfA).andExpect(jsonPath("$.items.length()").value(0));
-        post("/notifications/" + notificationOfB + "/read", receptionistOfA, null).andExpect(status().isNotFound());
 
         post(invoice + "/payments", clinicB.token(), "{\"method\": \"CASH\", \"amount\": 500}").andExpect(status().isCreated());
         String month = "?timezone=Asia/Kolkata&month=" + YearMonth.now(TestClock.CLINIC_ZONE);
@@ -164,7 +155,6 @@ class TenantIsolationTest extends ApiTest {
         assertThat(appointmentRepository.findAll()).isEmpty();
         assertThat(visitRepository.findAll()).isEmpty();
         assertThat(invoiceRepository.findAll()).isEmpty();
-        assertThat(notificationRepository.findAll()).isEmpty();
         assertThat(doctorRepository.findById(UUID.fromString(doctorOfB))).isEmpty();
     }
 }

@@ -17,26 +17,99 @@ services:
       timeout: 5s
       retries: 20
 
+  # Gives each service its own database and login, then stops.
+  databases:
+    image: postgres:16-alpine
+    environment:
+      PGHOST: postgres
+      PGUSER: smart_clinic
+      PGDATABASE: smart_clinic
+      PGPASSWORD: ${DB_PASSWORD}
+      NOTIFICATION_DB_PASSWORD: ${NOTIFICATION_DB_PASSWORD:?Run setup.sh first}
+    volumes:
+      - ./postgres:/scripts:ro
+    entrypoint: ["sh", "/scripts/create-databases.sh"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  # Only the services on this server can reach it.
+  kafka:
+    image: apache/kafka:4.2.2
+    restart: unless-stopped
+    mem_limit: 1g
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@localhost:9093
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,CONTROLLER:PLAINTEXT
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+      KAFKA_HEAP_OPTS: -Xmx400m
+    volumes:
+      - kafka-data:/var/lib/kafka/data
+    healthcheck:
+      test: ["CMD", "nc", "-z", "localhost", "9092"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  # Does not wait for Kafka: without it, events are kept in the database.
   api:
-    image: ${API_IMAGE:?Run update.sh with an image}
+    image: ${IMAGES:?}/smart-clinic-api:${VERSION:?Run update.sh with a version}
     restart: unless-stopped
     mem_limit: 768m
     environment:
       DB_URL: jdbc:postgresql://postgres:5432/smart_clinic
       DB_USERNAME: smart_clinic
       DB_PASSWORD: ${DB_PASSWORD}
+      KAFKA_SERVERS: kafka:9092
       JWT_PRIVATE_KEY: ${JWT_PRIVATE_KEY:?Run setup.sh first}
-      CORS_ALLOWED_ORIGINS: ${SITE_ORIGIN:?Run setup.sh first}
       DEMO_ENABLED: ${DEMO_ENABLED:-false}
     depends_on:
-      postgres:
-        condition: service_healthy
-    healthcheck:
-      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/health"]
+      databases:
+        condition: service_completed_successfully
+    healthcheck: &health
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8081/health"]
       interval: 5s
       timeout: 5s
       retries: 30
       start_period: 20s
+
+  notification:
+    image: ${IMAGES}/notification-service:${VERSION}
+    restart: unless-stopped
+    mem_limit: 512m
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/notification
+      DB_USERNAME: notification
+      DB_PASSWORD: ${NOTIFICATION_DB_PASSWORD}
+      KAFKA_SERVERS: kafka:9092
+      JWKS_URL: http://api:8081/oauth2/jwks
+    depends_on:
+      databases:
+        condition: service_completed_successfully
+      kafka:
+        condition: service_healthy
+    healthcheck:
+      <<: *health
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8082/health"]
+
+  gateway:
+    image: ${IMAGES}/gateway:${VERSION}
+    restart: unless-stopped
+    mem_limit: 384m
+    environment:
+      API_URL: http://api:8081
+      NOTIFICATION_URL: http://notification:8082
+      JWKS_URL: http://api:8081/oauth2/jwks
+      CORS_ALLOWED_ORIGINS: ${SITE_ORIGIN:?Run setup.sh first}
+    healthcheck:
+      <<: *health
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/health"]
 
   # Gets and renews the HTTPS certificate by itself.
   caddy:
@@ -51,7 +124,7 @@ services:
       - ./caddy:/etc/caddy:ro
       - caddy-data:/data
     depends_on:
-      api:
+      gateway:
         condition: service_healthy
 
   backup:
@@ -60,17 +133,17 @@ services:
     environment:
       PGHOST: postgres
       PGUSER: smart_clinic
-      PGDATABASE: smart_clinic
       PGPASSWORD: ${DB_PASSWORD}
     volumes:
       - ./backup:/scripts:ro
       - backups:/backups
     entrypoint: ["sh", "/scripts/backup.sh"]
     depends_on:
-      postgres:
-        condition: service_healthy
+      databases:
+        condition: service_completed_successfully
 
 volumes:
   postgres-data:
+  kafka-data:
   caddy-data:
   backups:

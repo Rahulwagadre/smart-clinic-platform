@@ -83,7 +83,7 @@ class DemoTest extends ApiTest {
     void theResetKnowsEveryTableWithClinicData() throws Exception {
         List<String> tables = jdbc.queryForList("""
                 SELECT table_schema || '.' || table_name FROM information_schema.columns
-                WHERE column_name = 'clinic_id' AND table_schema IN ('identity', 'scheduling', 'patient', 'billing', 'notification')
+                WHERE column_name = 'clinic_id' AND table_schema IN ('identity', 'scheduling', 'patient', 'billing')
                 """, String.class);
         String script = new String(getClass().getResourceAsStream("/demo/reset-demo-clinics.sql").readAllBytes());
         assertThat(tables).isNotEmpty().allSatisfy(table -> assertThat(script).contains("DELETE FROM " + table + " "));

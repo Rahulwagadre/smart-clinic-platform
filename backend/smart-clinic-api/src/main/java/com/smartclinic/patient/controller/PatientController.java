@@ -1,6 +1,6 @@
 package com.smartclinic.patient.controller;
 
-import com.smartclinic.common.web.PageResponse;
+import com.smartclinic.common.PageResponse;
 import com.smartclinic.patient.dto.PatientRequest;
 import com.smartclinic.patient.dto.PatientResponse;
 import com.smartclinic.patient.dto.PatientSummary;

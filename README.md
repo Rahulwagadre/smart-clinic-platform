@@ -6,32 +6,33 @@ A web app where each clinic registers as its own tenant and runs its appointment
 
 ## Run it on your computer
 
-You need JDK 21, Node.js 22 and Docker.
+You need JDK 21, Node.js 22 or 24, and Docker.
 
 ```bash
-# 1. Database (from the repo root)
-docker compose up -d
-
-# 2. API on http://localhost:8080
-cd backend/smart-clinic-api
-./mvnw spring-boot:run          # Windows: mvnw.cmd spring-boot:run
-
-# 3. Website on http://localhost:5173 (in a second terminal)
-cd frontend/smart-clinic-ui
-npm install
-npm run dev
+docker compose up -d      # database and Kafka
+./run-local.sh            # Linux or Mac
+run-local.cmd             # Windows (in PowerShell: .\run-local.cmd)
 ```
 
-To try the sample clinics with one click, start the API with `DEMO_ENABLED=true`.
+Then open http://localhost:5173. The script builds everything, starts all parts and turns on the sample clinics.
+
+| Part | Folder | Port |
+| --- | --- | --- |
+| Website | `frontend/smart-clinic-ui` | 5173 |
+| Gateway | `backend/gateway` | 8080 |
+| Main API | `backend/smart-clinic-api` | 8081 |
+| Notification service | `backend/notification-service` | 8082 |
+
+To work on one service, start it from your IDE and leave the others running.
 
 ## Run the tests
 
 ```bash
-cd backend/smart-clinic-api && ./mvnw verify      # needs the database from step 1
+cd backend && ./mvnw verify                        # needs the database, brings its own Kafka
 cd frontend/smart-clinic-ui && npm run lint && npm test
 
-# The full demo run in a real browser. It starts the API and website by itself.
-cd backend/smart-clinic-api && ./mvnw -DskipTests package
+# The full demo run in a real browser. It starts all services by itself.
+cd backend && ./mvnw -DskipTests package
 cd frontend/smart-clinic-ui && npx playwright install chromium && npm run test:e2e
 ```
 
@@ -41,19 +42,34 @@ The defaults suit local development. Set these on any server:
 
 | Variable | Purpose |
 | --- | --- |
-| `DB_URL`, `DB_USERNAME`, `DB_PASSWORD` | PostgreSQL connection |
+| `DB_URL`, `DB_USERNAME`, `DB_PASSWORD` | PostgreSQL connection, one database per service |
+| `KAFKA_SERVERS` | Kafka address |
+| `JWKS_URL` | Where the gateway and the notification service get the public key that checks logins |
+| `API_URL`, `NOTIFICATION_URL` | Where the gateway finds the services |
 | `JWT_PRIVATE_KEY` | Key that signs logins. Create one with `openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048`. Never commit it. |
 | `JWT_TTL` | How long an access token lasts (default `15m`). The website renews it by itself. |
 | `REFRESH_TOKEN_TTL` | How long a login lasts (default `7d`) |
 | `SECURE_COOKIE` | Send the login cookie only over HTTPS (default `true`). Set `false` only for local work in Safari. |
-| `CORS_ALLOWED_ORIGINS` | Website addresses allowed to call the API |
+| `CORS_ALLOWED_ORIGINS` | Website addresses that may call the gateway |
 | `DEMO_ENABLED` | Adds two sample clinics that anyone can enter without a password. They are reset at every start and every night (default `false`). |
 
 ## How the code is organised
 
-The API is one application with five modules: `identity` (clinics, staff, login), `scheduling` (settings, doctors, slots, appointments), `patient` (patients, visits, prescriptions), `billing` (invoices, payments) and `notification` (alerts). Each module has its own database schema, and other modules may only use its events. `ModuleBoundaryTest` fails the build when code crosses that line, so each module can later become its own service.
+The app is being split from one application into services, one at a time.
 
-One visit shows how they work together: check-in opens a visit in `patient`, a completed visit completes the appointment in `scheduling`, and that drafts the invoice in `billing`. `notification` listens along the way. Everything happens in one transaction, so a failure leaves nothing half done.
+- **Gateway:** the one address that browsers call. It turns away false tokens and sends each request to the right service.
+- **Main API:** still holds four modules: `identity` (clinics, staff, login), `scheduling` (settings, doctors, slots, appointments), `patient` (patients, visits, prescriptions) and `billing` (invoices, payments). Each has its own database schema, and other modules may only use its events. `ModuleBoundaryTest` fails the build when code crosses that line.
+- **Notification service:** turns events into alerts. It has its own database and never calls the main API for data.
+- **common:** a small library with the login check, the clinic filter and the error format.
+
+## How events travel without getting lost
+
+1. The main API saves an event in the table `outbox_events`, in the same transaction as the change itself. A booking that fails leaves no event.
+2. `OutboxPublisher` sends waiting events to Kafka and then deletes them. While Kafka is down they wait, and booking still works.
+3. The notification service saves the alert and the event ID together. An event that arrives twice gives one alert.
+4. An event that cannot be handled is tried three more times and then moved to a topic that ends in `-dlt`, so it does not hold up the others.
+
+The example messages in `backend/event-contracts` are checked by both sides, so a change that would break the other service fails a build. CI also stops the notification service and Kafka in turn, books appointments, and expects every alert afterwards.
 
 ## How double booking is prevented
 

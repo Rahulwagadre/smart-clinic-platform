@@ -13,24 +13,6 @@ jobs:
   backend:
     name: Backend build and tests
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: backend/smart-clinic-api
-
-    services:
-      postgres:
-        image: postgres:16-alpine
-        env:
-          POSTGRES_DB: smart_clinic_test
-          POSTGRES_PASSWORD: postgres
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U postgres"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
-
     steps:
       - uses: actions/checkout@v4
 
@@ -40,7 +22,11 @@ jobs:
           java-version: '21'
           cache: maven
 
+      - name: Start the databases
+        run: docker compose up --detach --wait postgres && docker compose run --rm databases
+
       - name: Build and test
+        working-directory: backend
         run: mvn --batch-mode verify
 
   frontend:
@@ -67,21 +53,6 @@ jobs:
   demo:
     name: Full demo run in a browser
     runs-on: ubuntu-latest
-
-    services:
-      postgres:
-        image: postgres:16-alpine
-        env:
-          POSTGRES_DB: smart_clinic
-          POSTGRES_PASSWORD: postgres
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U postgres"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
-
     steps:
       - uses: actions/checkout@v4
 
@@ -97,8 +68,11 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/smart-clinic-ui/package-lock.json
 
-      - name: Build the API
-        working-directory: backend/smart-clinic-api
+      - name: Start the databases and Kafka
+        run: docker compose up --detach
+
+      - name: Build the services
+        working-directory: backend
         run: mvn --batch-mode -DskipTests package
 
       - name: Run the demo
@@ -116,9 +90,8 @@ jobs:
           path: frontend/smart-clinic-ui/test-results
 
   server:
-    name: Server setup starts and restores a backup
+    name: Server setup starts, recovers and restores a backup
     runs-on: ubuntu-latest
-
     steps:
       - uses: actions/checkout@v4
 
@@ -128,38 +101,54 @@ jobs:
           java-version: '21'
           cache: maven
 
-      - name: Build the image
-        working-directory: backend/smart-clinic-api
+      - name: Build the images
+        working-directory: backend
         run: |
           mvn --batch-mode -DskipTests package
-          docker build --tag smart-clinic-api:ci .
+          for module in smart-clinic-api notification-service gateway; do
+            docker build --build-arg "MODULE=$module" --tag "ci/$module:good" .
+            docker tag "ci/$module:good" "ci/$module:broken"
+          done
+          docker pull --quiet postgres:16-alpine
+          docker tag postgres:16-alpine ci/gateway:broken
 
       - name: Start everything as on the real server
         run: |
           deploy/setup.sh localhost https://clinic.example
-          deploy/update.sh smart-clinic-api:ci
+          sed -i 's|^IMAGES=.*|IMAGES=ci|' deploy/.env
+          deploy/update.sh good
 
-      - name: Only the API is reachable, over HTTPS
+      - name: Only the gateway is reachable, over HTTPS
         run: |
           curl --fail --silent --show-error --insecure --retry 10 --retry-all-errors https://localhost/health
-          test "$(curl --silent --insecure https://localhost/api/v1/auth/demo-accounts | jq length)" = 6
-          test "$(curl --silent --insecure --output /dev/null --write-out '%{http_code}' https://localhost/actuator/info)" = 404
+          for path in /actuator/info /oauth2/jwks; do
+            test "$(curl --silent --insecure --output /dev/null --write-out '%{http_code}' https://localhost$path)" = 404
+          done
+
+      - name: A service cannot open the database of another
+        working-directory: deploy
+        run: |
+          if docker compose exec -T postgres psql --username notification --dbname smart_clinic --command 'SELECT 1'; then exit 1; fi
+
+      - name: Alerts survive a stopped notification service and a stopped Kafka
+        run: deploy/test/alerts-survive-outages.sh https://localhost
 
       - name: A backup can be restored
         working-directory: deploy
         run: |
           docker compose exec -T backup sh /scripts/backup.sh now
-          docker compose stop api
+          docker compose stop api notification
           docker compose exec -T backup sh -c '
-            dropdb smart_clinic && createdb smart_clinic &&
-            pg_restore --exit-on-error --dbname=smart_clinic "$(ls /backups/*.dump | tail -1)"'
+            for name in smart_clinic notification; do
+              dropdb $name && createdb $name &&
+              pg_restore --exit-on-error --dbname=$name "$(ls /backups/${name}_*.dump | tail -1)" || exit 1
+            done'
           docker compose up --detach --wait
           test "$(curl --silent --insecure https://localhost/api/v1/auth/demo-accounts | jq length)" = 6
 
       - name: A broken version is rolled back
         run: |
-          docker tag postgres:16-alpine broken:ci
-          if deploy/update.sh broken:ci; then exit 1; fi
+          if deploy/update.sh broken; then exit 1; fi
           curl --fail --silent --show-error --insecure https://localhost/health
 
       - if: failure()

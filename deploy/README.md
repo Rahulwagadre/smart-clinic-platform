@@ -1,6 +1,6 @@
 # Going live
 
-The website runs on Cloudflare Pages. The API and database run on one small Arm server (Oracle Cloud Always Free). Browsers only see the website address, and a small Cloudflare function forwards `/api` to the server.
+The website runs on Cloudflare Pages. The gateway, the services, Kafka and the database run on one small Arm server (Oracle Cloud Always Free). Browsers only see the website address, and a small Cloudflare function forwards `/api` to the server.
 
 Do these steps once, in this order. Never put a password, key or token in the repo or in a chat.
 
@@ -53,8 +53,8 @@ Log out and in again, so that you can use Docker. `setup.sh` creates `deploy/.en
 | Secret | `DEPLOY_KNOWN_HOSTS` | Output of `ssh-keyscan my-clinic.duckdns.org` |
 | Variable | `DEPLOY_HOST` | `my-clinic.duckdns.org` |
 
-3. Merge `dev` into `main`. When the tests pass, the Release workflow builds the image and updates the server.
-4. The first release fails if the server may not download the image. On GitHub, open your profile > Packages > `smart-clinic-api` > Package settings, make it public, and run the failed job again.
+3. Merge `dev` into `main`. When the tests pass, the Release workflow builds the images and updates the server.
+4. The first release fails if the server may not download the images. On GitHub, open your profile > Packages. For `smart-clinic-api`, `notification-service` and `gateway`, open Package settings and make the package public. Then run the failed job again.
 
 Open the website and try the demo buttons. Then tag the version: `git tag v1.0-monolith && git push origin v1.0-monolith`.
 
@@ -65,8 +65,9 @@ Run these in `smart-clinic-platform/deploy` on the server.
 | Task | Command |
 | --- | --- |
 | See if everything is healthy | `docker compose ps` |
-| Read the API log | `docker compose logs --tail 100 api` |
-| Go back to an older version | `./update.sh ghcr.io/rahulwagadre/smart-clinic-api:<commit>` |
+| Read a log | `docker compose logs --tail 100 api` (or `notification`, `gateway`, `kafka`) |
+| Follow one request through all services | `docker compose logs \| grep <request ID>` |
+| Go back to an older version | `./update.sh <commit>` |
 | Back up now | `docker compose exec backup sh /scripts/backup.sh now` |
 | List backups | `docker compose exec backup ls /backups` |
 
@@ -79,7 +80,8 @@ Backups run every night at 23:45 in India and are kept for 7 days. They are on t
 This replaces everything saved since the backup.
 
 ```bash
-docker compose stop api
-docker compose exec backup sh -c 'dropdb smart_clinic && createdb smart_clinic && pg_restore --exit-on-error --dbname=smart_clinic /backups/<file>'
+docker compose stop api notification
+docker compose exec backup sh -c 'dropdb smart_clinic && createdb smart_clinic && pg_restore --exit-on-error --dbname=smart_clinic /backups/<smart_clinic file>'
+docker compose exec backup sh -c 'dropdb notification && createdb notification && pg_restore --exit-on-error --dbname=notification /backups/<notification file>'
 docker compose up --detach --wait
 ```

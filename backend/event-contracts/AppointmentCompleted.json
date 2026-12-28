@@ -1,0 +1,9 @@
+{
+  "appointmentId": "00000000-0000-0000-0000-0000000000a1",
+  "clinicId": "00000000-0000-0000-0000-0000000000c1",
+  "patientId": "00000000-0000-0000-0000-0000000000b1",
+  "patientName": "Asha",
+  "doctorName": "Dr Rao",
+  "date": "2030-01-07",
+  "consultationFee": 500.50
+}
