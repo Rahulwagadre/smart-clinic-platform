@@ -13,7 +13,7 @@ use() {
 }
 
 if ! use "$version"; then
-    docker compose logs --tail 50 api billing notification gateway >&2
+    docker compose logs --tail 50 api billing notification patient gateway >&2
     if [ -n "$previous" ] && [ "$previous" != "$version" ]; then
         echo "The new version did not start. Going back to $previous" >&2
         use "$previous"

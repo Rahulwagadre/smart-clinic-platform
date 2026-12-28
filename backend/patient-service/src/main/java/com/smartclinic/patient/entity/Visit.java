@@ -1,7 +1,6 @@
 package com.smartclinic.patient.entity;
 
 import com.smartclinic.common.exception.ApiException;
-import com.smartclinic.common.security.CurrentUser;
 import jakarta.persistence.*;
 import org.hibernate.annotations.TenantId;
 import java.math.BigDecimal;
@@ -13,7 +12,7 @@ import java.util.List;
 import java.util.UUID;
 
 @Entity
-@Table(schema = "patient", name = "visits")
+@Table(name = "visits")
 public class Visit {
 
     @Id
@@ -70,9 +69,6 @@ public class Visit {
     private long version;
 
     @Column(nullable = false, updatable = false)
-    private UUID createdBy;
-
-    @Column(nullable = false, updatable = false)
     private Instant createdAt;
 
     @Column(nullable = false)
@@ -91,7 +87,6 @@ public class Visit {
         this.visitDate = visitDate;
         this.startTime = startTime;
         this.reason = reason;
-        this.createdBy = CurrentUser.get().userId();
         this.createdAt = this.updatedAt = Instant.now();
     }
 

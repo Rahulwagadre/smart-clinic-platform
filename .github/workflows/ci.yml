@@ -105,7 +105,7 @@ jobs:
         working-directory: backend
         run: |
           mvn --batch-mode -DskipTests package
-          for module in smart-clinic-api billing-service notification-service gateway; do
+          for module in smart-clinic-api billing-service patient-service notification-service gateway; do
             docker build --build-arg "MODULE=$module" --tag "ci/$module:good" .
             docker tag "ci/$module:good" "ci/$module:broken"
           done
@@ -128,13 +128,13 @@ jobs:
       - name: A service cannot open the database of another
         working-directory: deploy
         run: |
-          for login in billing notification; do
-            for database in smart_clinic billing notification; do
+          for login in billing notification patient; do
+            for database in smart_clinic billing notification patient; do
               if [ $login != $database ] && docker compose exec -T postgres psql --username $login --dbname $database --command 'SELECT 1'; then exit 1; fi
             done
           done
 
-      - name: Nothing is lost when notifications, Kafka or billing are down
+      - name: Nothing is lost when one part after the other is down
         run: deploy/test/survive-outages.sh https://localhost
 
       # Uses its own clinics, because the demo clinics are reset whenever the API starts.

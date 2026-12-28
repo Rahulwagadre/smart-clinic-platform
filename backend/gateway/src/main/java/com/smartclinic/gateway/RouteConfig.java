@@ -21,10 +21,12 @@ public class RouteConfig {
     @Bean
     RouterFunction<ServerResponse> routes(@Value("${app.services.notification}") String notificationUrl,
                                           @Value("${app.services.billing}") String billingUrl,
+                                          @Value("${app.services.patient}") String patientUrl,
                                           @Value("${app.services.api}") String apiUrl) {
         // The first match wins.
         return forward("notification", notificationUrl, "/api/v1/notifications", "/api/v1/notifications/**")
                 .and(forward("billing", billingUrl, "/api/v1/invoices", "/api/v1/invoices/**"))
+                .and(forward("patient", patientUrl, "/api/v1/patients", "/api/v1/patients/**", "/api/v1/visits/**"))
                 .and(forward("api", apiUrl, "/api/**"));
     }
 

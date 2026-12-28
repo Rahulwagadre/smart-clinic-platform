@@ -1,6 +1,5 @@
 package com.smartclinic.messaging;
 
-import com.smartclinic.patient.event.PatientSaved;
 import com.smartclinic.scheduling.event.AppointmentBooked;
 import com.smartclinic.scheduling.event.AppointmentCancelled;
 import com.smartclinic.scheduling.event.AppointmentCheckedIn;
@@ -36,8 +35,7 @@ class EventContractTest {
                 new AppointmentMoved(id("a1"), id("c1"), id("d2"), id("d1"), "Asha", DATE, LocalTime.of(10, 30)),
                 new AppointmentCheckedIn(id("a1"), id("c1"), id("d1"), "Dr Rao", id("b1"), "Asha", DATE, NINE, "Fever"),
                 new AppointmentCompleted(id("a1"), id("c1"), id("b1"), "Asha", "9000000002", "Dr Rao", DATE,
-                        new BigDecimal("500.50")),
-                new PatientSaved(id("b1"), id("c1"), "Asha", "9000000002"));
+                        new BigDecimal("500.50")));
     }
 
     @ParameterizedTest

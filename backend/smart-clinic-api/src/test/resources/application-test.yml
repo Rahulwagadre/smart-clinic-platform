@@ -2,8 +2,11 @@
 spring:
   datasource:
     url: ${TEST_DB_URL:jdbc:postgresql://localhost:5432/smart_clinic_test}
+  # Tests hand events over directly. Only OutboxPublisherTest needs Kafka, and it starts its own.
+  kafka:
+    listener:
+      auto-startup: false
 
-# Only OutboxTest needs Kafka, and it starts its own.
 app:
   outbox:
     enabled: false

@@ -16,6 +16,8 @@ public interface VisitRepository extends JpaRepository<Visit, UUID> {
             order by v.visitDate, v.startTime""")
     List<Visit> findQueue(UUID doctorUserId);
 
+    boolean existsByAppointmentId(UUID appointmentId);
+
     @Query("select v from Visit v join fetch v.patient left join fetch v.prescription where v.id = :id")
     Optional<Visit> findDetailed(UUID id);
 

@@ -17,6 +17,7 @@
 		<module>smart-clinic-api</module>
 		<module>billing-service</module>
 		<module>notification-service</module>
+		<module>patient-service</module>
 		<module>gateway</module>
 	</modules>
 	<properties>

@@ -142,4 +142,27 @@ class AppointmentTest extends ApiTest {
     private ResultActions reschedule(String appointmentId, String slotId) throws Exception {
         return post("/appointments/" + appointmentId + "/reschedule", clinic.token(), "{\"slotId\": \"" + slotId + "\"}");
     }
+
+    @Test
+    void aFinishedVisitCompletesTheAppointmentAndTheDashboardCountsIt() throws Exception {
+        TestVisit visit = checkedInVisit(clinic);
+        completeVisit(clinic, visit);
+        String receptionist = newStaff(clinic, "RECEPTIONIST").token();
+
+        get("/appointments/summary?date=" + MONDAY, clinic.token())
+                .andExpect(jsonPath("$.COMPLETED").value(1)).andExpect(jsonPath("$.BOOKED").value(0));
+        get("/appointments/summary?date=" + MONDAY, receptionist).andExpect(status().isForbidden());
+    }
+
+    @Test
+    void aCorrectedNameShowsOnTheAppointment() throws Exception {
+        bookAt(MONDAY, "09:00");
+        receive(clinic, "PatientSaved", """
+                {"patientId": "%s", "name": "Asha Patil", "phone": "9000000003"}
+                """.formatted(patientId));
+
+        get("/appointments?date=" + MONDAY, clinic.token())
+                .andExpect(jsonPath("$[0].patientName").value("Asha Patil"))
+                .andExpect(jsonPath("$[0].patientPhone").value("9000000003"));
+    }
 }

@@ -63,7 +63,7 @@ class MigrationTest {
     }
 
     @Test
-    void patientsWhoAreCheckedInDuringTheUpgradeGetAVisit() {
+    void patientsAndOpenVisitsLeaveForThePatientService() {
         createDatabase();
         migrateTo("7");
         old.execute("""
@@ -85,7 +85,8 @@ class MigrationTest {
 
         migrateTo("latest");
 
-        assertThat(count("patient.visits WHERE status = 'OPEN' AND doctor_user_id IS NOT NULL")).isEqualTo(1);
+        assertThat(count("outbox_events WHERE event_type = 'PatientImported' AND payload LIKE '%Asha%'")).isEqualTo(1);
+        assertThat(count("outbox_events WHERE event_type = 'VisitImported' AND payload LIKE '%\"OPEN\"%'")).isEqualTo(1);
     }
 
     private void createDatabase() {

@@ -37,15 +37,11 @@ DECLARE
     patient UUID;
     appt UUID;
     slot UUID;
-    visit UUID;
     starts TIME;
     moment TIMESTAMPTZ;
     extra NUMERIC;
     paid BOOLEAN;
 BEGIN
-    DELETE FROM patient.prescription_items WHERE clinic_id = ANY (demo_clinics);
-    DELETE FROM patient.visits WHERE clinic_id = ANY (demo_clinics);
-    DELETE FROM patient.patients WHERE clinic_id = ANY (demo_clinics);
     DELETE FROM scheduling.appointments WHERE clinic_id = ANY (demo_clinics);
     DELETE FROM scheduling.appointment_slots WHERE clinic_id = ANY (demo_clinics);
     DELETE FROM scheduling.doctor_leaves WHERE clinic_id = ANY (demo_clinics);
@@ -62,7 +58,7 @@ BEGIN
         admin_user := pg_temp.demo_id('admin-' || c);
         desk_user := pg_temp.demo_id('desk-' || c);
 
-        -- The other services delete the clinic's invoices and alerts, then create new ones from the events below.
+        -- The other services delete the clinic's patients, invoices and alerts, then create new ones from the events below.
         -- All of them share one key, so Kafka keeps them in order.
         INSERT INTO outbox_events (topic, event_type, event_key, clinic_id, payload)
         VALUES ('demo.events', 'DemoClinicReset', clinic, clinic, '{}');
@@ -101,11 +97,12 @@ BEGIN
 
         FOR n IN 1..array_length(patient_names, 1) LOOP
             patient := pg_temp.demo_id('patient-' || c || '-' || n);
-            INSERT INTO patient.patients (id, clinic_id, name, phone, date_of_birth, gender, allergies, created_by, created_at, updated_at)
-            VALUES (patient, clinic, patient_names[n], '00000000' || lpad(n::text, 2, '0'),
-                    today - 7000 - n * 1100, CASE WHEN n % 2 = 1 THEN 'MALE' ELSE 'FEMALE' END,
-                    CASE n WHEN 2 THEN 'Penicillin' WHEN 5 THEN 'Peanuts' WHEN 9 THEN 'Sulfa drugs' END,
-                    desk_user, now() - n * INTERVAL '4 days', now());
+            INSERT INTO outbox_events (topic, event_type, event_key, clinic_id, payload)
+            VALUES ('demo.events', 'PatientImported', clinic, clinic, json_build_object(
+                'id', patient, 'name', patient_names[n], 'phone', '00000000' || lpad(n::text, 2, '0'),
+                'dateOfBirth', today - 7000 - n * 1100, 'gender', CASE WHEN n % 2 = 1 THEN 'MALE' ELSE 'FEMALE' END,
+                'allergies', CASE n WHEN 2 THEN 'Penicillin' WHEN 5 THEN 'Peanuts' WHEN 9 THEN 'Sulfa drugs' END,
+                'createdBy', desk_user, 'createdAt', now() - n * INTERVAL '4 days'));
             INSERT INTO scheduling.patient_refs (id, clinic_id, name, phone)
             VALUES (patient, clinic, patient_names[n], '00000000' || lpad(n::text, 2, '0'));
         END LOOP;
@@ -173,28 +170,26 @@ BEGIN
 
                     CONTINUE WHEN statuses[n] NOT IN ('CHECKED_IN', 'COMPLETED');
 
-                    visit := gen_random_uuid();
-                    INSERT INTO patient.visits (id, clinic_id, appointment_id, patient_id, doctor_user_id, doctor_name, visit_date, start_time,
-                                                reason, status, version, created_by, created_at, updated_at)
-                    VALUES (visit, clinic, appt, patient, doctor_user, doctor_names[doctor], visit_day, starts,
-                            cases[kind][1], 'OPEN', 0, desk_user, moment, moment);
-
                     IF statuses[n] = 'CHECKED_IN' THEN
                         INSERT INTO outbox_events (topic, event_type, event_key, clinic_id, payload)
-                        VALUES ('demo.events', 'AppointmentCheckedIn', clinic, clinic,
-                                json_build_object('doctorUserId', doctor_user, 'patientName', patient_names[who]));
+                        VALUES ('demo.events', 'AppointmentCheckedIn', clinic, clinic, json_build_object(
+                            'appointmentId', appt, 'clinicId', clinic, 'doctorUserId', doctor_user,
+                            'doctorName', doctor_names[doctor], 'patientId', patient, 'patientName', patient_names[who],
+                            'date', visit_day, 'startTime', starts, 'reason', cases[kind][1]));
                         CONTINUE;
                     END IF;
 
-                    UPDATE patient.visits
-                    SET status = 'COMPLETED', notes = cases[kind][2], diagnosis = cases[kind][3],
-                        temperature_f = CASE WHEN cases[kind][3] = 'Viral fever' THEN 101.2 ELSE 98.4 END,
-                        blood_pressure = (112 + counter % 18) || '/' || (72 + counter % 12), pulse = 68 + counter % 20,
-                        weight_kg = 52 + who * 2
-                    WHERE id = visit;
-                    INSERT INTO patient.prescription_items (id, clinic_id, visit_id, position, medicine, dose, frequency, days, instructions)
-                    VALUES (gen_random_uuid(), clinic, visit, 0, cases[kind][4], cases[kind][5], cases[kind][6],
-                            cases[kind][7]::integer, cases[kind][8]);
+                    INSERT INTO outbox_events (topic, event_type, event_key, clinic_id, payload)
+                    VALUES ('demo.events', 'VisitImported', clinic, clinic, json_build_object(
+                        'id', gen_random_uuid(), 'appointmentId', appt, 'patientId', patient, 'doctorUserId', doctor_user,
+                        'doctorName', doctor_names[doctor], 'date', visit_day, 'startTime', starts, 'reason', cases[kind][1],
+                        'temperatureF', CASE WHEN cases[kind][3] = 'Viral fever' THEN 101.2 ELSE 98.4 END,
+                        'bloodPressure', (112 + counter % 18) || '/' || (72 + counter % 12), 'pulse', 68 + counter % 20,
+                        'weightKg', 52 + who * 2, 'notes', cases[kind][2], 'diagnosis', cases[kind][3],
+                        'status', 'COMPLETED', 'createdAt', moment,
+                        'prescription', json_build_array(json_build_object(
+                            'medicine', cases[kind][4], 'dose', cases[kind][5], 'frequency', cases[kind][6],
+                            'days', cases[kind][7]::integer, 'instructions', cases[kind][8]))));
 
                     -- One older invoice and one of today are still to be paid.
                     paid := NOT (days_ago IN (0, 2) AND doctor = 1 AND n = 2);

@@ -3,13 +3,13 @@ package com.smartclinic.patient.service;
 import com.smartclinic.common.MonthRange;
 import com.smartclinic.common.exception.ApiException;
 import com.smartclinic.common.PageResponse;
+import com.smartclinic.common.messaging.Outbox;
 import com.smartclinic.patient.dto.PatientRequest;
 import com.smartclinic.patient.dto.PatientResponse;
 import com.smartclinic.patient.dto.PatientSummary;
 import com.smartclinic.patient.entity.Patient;
 import com.smartclinic.patient.event.PatientSaved;
 import com.smartclinic.patient.repository.PatientRepository;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
@@ -23,11 +23,11 @@ import java.util.UUID;
 public class PatientService {
 
     private final PatientRepository repository;
-    private final ApplicationEventPublisher events;
+    private final Outbox outbox;
 
-    public PatientService(PatientRepository repository, ApplicationEventPublisher events) {
+    public PatientService(PatientRepository repository, Outbox outbox) {
         this.repository = repository;
-        this.events = events;
+        this.outbox = outbox;
     }
 
     @Transactional(readOnly = true)
@@ -62,7 +62,8 @@ public class PatientService {
         patient.update(request.name().trim(), request.phone().trim(), request.dateOfBirth(), request.gender(),
                 request.allergies());
         Patient saved = repository.saveAndFlush(patient);
-        events.publishEvent(new PatientSaved(saved.getId(), saved.getClinicId(), saved.getName(), saved.getPhone()));
+        outbox.save(Topics.PATIENTS, saved.getId(), saved.getClinicId(),
+                new PatientSaved(saved.getId(), saved.getClinicId(), saved.getName(), saved.getPhone()));
         return PatientResponse.from(saved);
     }
 

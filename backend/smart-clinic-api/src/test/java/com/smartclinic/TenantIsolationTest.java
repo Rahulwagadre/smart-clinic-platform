@@ -1,7 +1,5 @@
 package com.smartclinic;
 
-import com.smartclinic.patient.repository.PatientRepository;
-import com.smartclinic.patient.repository.VisitRepository;
 import com.smartclinic.scheduling.repository.AppointmentRepository;
 import com.smartclinic.scheduling.repository.DoctorRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -9,10 +7,10 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpMethod;
 
-import java.time.YearMonth;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 /** Clinic A tries to reach clinic B's data through every endpoint. */
@@ -21,11 +19,7 @@ class TenantIsolationTest extends ApiTest {
     @Autowired
     DoctorRepository doctorRepository;
     @Autowired
-    PatientRepository patientRepository;
-    @Autowired
     AppointmentRepository appointmentRepository;
-    @Autowired
-    VisitRepository visitRepository;
 
     private TestClinic clinicA;
     private TestClinic clinicB;
@@ -51,8 +45,6 @@ class TenantIsolationTest extends ApiTest {
                 "/appointments?date=" + MONDAY + "&doctorId=" + doctorOfB}) {
             get(path, clinicA.token()).andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(0));
         }
-        get("/patients", clinicA.token()).andExpect(jsonPath("$.total").value(0));
-        get("/patients?query=Patient", clinicA.token()).andExpect(jsonPath("$.total").value(0));
     }
 
     @Test
@@ -73,8 +65,6 @@ class TenantIsolationTest extends ApiTest {
                 .andExpect(status().isNotFound());
         call(HttpMethod.DELETE, doctor + "/leaves/" + any, token, null).andExpect(status().isNotFound());
 
-        get("/patients/" + patientOfB, token).andExpect(status().isNotFound());
-        put("/patients/" + patientOfB, token, "{\"name\": \"X\", \"phone\": \"9000000000\"}").andExpect(status().isNotFound());
 
         for (String action : new String[]{"/cancel", "/check-in", "/no-show"}) {
             post(appointment + action, token, null).andExpect(status().isNotFound());
@@ -86,22 +76,9 @@ class TenantIsolationTest extends ApiTest {
     }
 
     @Test
-    void visitsAndTotalsStayInTheirClinic() throws Exception {
-        TestVisit visitOfB = checkedInVisit(clinicB);
-        String doctorOfA = newStaff(clinicA, "DOCTOR").token();
-        String visit = "/visits/" + visitOfB.visitId();
-        put(visit, doctorOfA, VISIT_NOTE).andExpect(status().isNotFound());
-        post(visit + "/complete", doctorOfA, null).andExpect(status().isNotFound());
-
-        completeVisit(visitOfB);
-        get(visit, doctorOfA).andExpect(status().isNotFound());
-        get("/visits/queue", doctorOfA).andExpect(jsonPath("$.length()").value(0));
-        get("/patients/" + visitOfB.patientId() + "/visits", doctorOfA).andExpect(status().isNotFound());
-
-        String token = clinicA.token();
-        String month = "?timezone=Asia/Kolkata&month=" + YearMonth.now(TestClock.CLINIC_ZONE);
-        get("/patients/summary" + month, token).andExpect(jsonPath("$.newPatients").value(0));
-        get("/appointments/summary?date=" + MONDAY, token).andExpect(jsonPath("$.COMPLETED").value(0));
+    void totalsCountOnlyTheOwnClinic() throws Exception {
+        get("/appointments/summary?date=" + MONDAY, clinicA.token()).andExpect(jsonPath("$.BOOKED").value(0));
+        get("/appointments/summary?date=" + MONDAY, clinicB.token()).andExpect(jsonPath("$.BOOKED").value(1));
     }
 
     @Test
@@ -128,19 +105,23 @@ class TenantIsolationTest extends ApiTest {
     void clinicIdInTheRequestBodyIsIgnored() throws Exception {
         String clinicIdOfB = read(get("/me", clinicB.token()), "$.clinicId");
 
-        post("/patients", clinicA.token(), """
-                {"clinicId": "%s", "name": "Intruder", "phone": "9000000000"}
-                """.formatted(clinicIdOfB)).andExpect(status().isCreated());
+        put("/clinic-settings", clinicA.token(), """
+                {"clinicId": "%s", "slotDurationMinutes": 45, "bufferTimeMinutes": 0}
+                """.formatted(clinicIdOfB)).andExpect(status().isOk());
 
-        get("/patients", clinicB.token()).andExpect(jsonPath("$.total").value(1));
+        get("/clinic-settings", clinicB.token()).andExpect(jsonPath("$.slotDurationMinutes").value(30));
+    }
+
+    @Test
+    void anEventCannotTouchAnotherClinic() {
+        assertThatThrownBy(() -> receive(clinicA, "VisitCompleted", "{\"appointmentId\": \"" + appointmentOfB + "\"}"))
+                .hasMessageContaining("Appointment not found");
     }
 
     @Test
     void codeRunningWithoutALoginSeesNoTenantData() {
         assertThat(doctorRepository.findAll()).isEmpty();
-        assertThat(patientRepository.findAll()).isEmpty();
         assertThat(appointmentRepository.findAll()).isEmpty();
-        assertThat(visitRepository.findAll()).isEmpty();
         assertThat(doctorRepository.findById(UUID.fromString(doctorOfB))).isEmpty();
     }
 }

@@ -18,6 +18,7 @@ export default defineConfig({
     service("smart-clinic-api", 8081),
     service("notification-service", 8082),
     service("billing-service", 8083),
+    service("patient-service", 8084),
     service("gateway", 8080),
     { command: "npm run dev", url: "http://localhost:5173", reuseExistingServer: !process.env.CI },
   ],
