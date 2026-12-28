@@ -8,6 +8,14 @@ export interface User {
   clinicId: string;
   clinicName: string;
   mustChangePassword: boolean;
+  /** One of the shared sample logins. */
+  demo: boolean;
+}
+
+export interface DemoAccount {
+  userId: string;
+  clinicName: string;
+  role: Role;
 }
 
 export interface Session {

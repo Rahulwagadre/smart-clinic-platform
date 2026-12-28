@@ -9,7 +9,8 @@ export default defineConfig({
   webServer: [
     {
       command: "java -jar ../../backend/smart-clinic-api/target/smart-clinic-api-0.0.1-SNAPSHOT.jar",
-      url: "http://localhost:8080/api/v1/health",
+      env: { DEMO_ENABLED: "true" },
+      url: "http://localhost:8080/health",
       timeout: 120_000,
       reuseExistingServer: !process.env.CI,
     },

@@ -12,6 +12,7 @@ import type {
   AppointmentCounts,
   ClinicSettings,
   Day,
+  DemoAccount,
   Doctor,
   Hours,
   Invoice,
@@ -88,6 +89,8 @@ export const api = createApi({
     login: build.mutation<Session, { email: string; password: string }>({
       query: (body) => post("/auth/login", body),
     }),
+    demoAccounts: build.query<DemoAccount[], void>({ query: () => "/auth/demo-accounts" }),
+    demoLogin: build.mutation<Session, string>({ query: (userId) => post("/auth/demo-login", { userId }) }),
     refresh: build.mutation<Session, void>({ query: () => post("/auth/refresh") }),
     logout: build.mutation<void, void>({ query: () => post("/auth/logout") }),
     changePassword: build.mutation<Session, { currentPassword: string; newPassword: string }>({

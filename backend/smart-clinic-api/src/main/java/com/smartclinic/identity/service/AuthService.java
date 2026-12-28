@@ -4,14 +4,19 @@ import com.smartclinic.common.exception.ApiException;
 import com.smartclinic.common.security.CurrentUser;
 import com.smartclinic.common.security.JwtService;
 import com.smartclinic.identity.dto.ChangePasswordRequest;
+import com.smartclinic.identity.dto.DemoAccountResponse;
 import com.smartclinic.identity.dto.LoginRequest;
 import com.smartclinic.identity.dto.LoginResponse;
 import com.smartclinic.identity.dto.MeResponse;
 import com.smartclinic.identity.entity.User;
 import com.smartclinic.identity.repository.UserRepository;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+
+import java.util.List;
+import java.util.UUID;
 
 @Service
 public class AuthService {
@@ -24,21 +29,47 @@ public class AuthService {
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
     private final RefreshTokenService refreshTokenService;
+    private final LoginLimiter loginLimiter;
+    private final boolean demoEnabled;
 
     public AuthService(UserRepository userRepository, PasswordEncoder passwordEncoder, JwtService jwtService,
-                       RefreshTokenService refreshTokenService) {
+                       RefreshTokenService refreshTokenService, LoginLimiter loginLimiter,
+                       @Value("${app.demo.enabled}") boolean demoEnabled) {
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
         this.jwtService = jwtService;
         this.refreshTokenService = refreshTokenService;
+        this.loginLimiter = loginLimiter;
+        this.demoEnabled = demoEnabled;
     }
 
     @Transactional
     public Session login(LoginRequest request) {
-        User user = userRepository.findByEmailAndActiveTrueAndDeletedAtIsNull(Emails.normalize(request.getEmail()))
+        String email = Emails.normalize(request.getEmail());
+        loginLimiter.check(email);
+        User user = userRepository.findByEmailAndActiveTrueAndDeletedAtIsNull(email)
                 .filter(found -> passwordEncoder.matches(request.getPassword(), found.getPassword()))
-                .orElseThrow(() -> ApiException.unauthorized("INVALID_CREDENTIALS", "Wrong email or password"));
+                .orElseThrow(() -> {
+                    loginLimiter.failed(email);
+                    return ApiException.unauthorized("INVALID_CREDENTIALS", "Wrong email or password");
+                });
+        loginLimiter.succeeded(email);
         return newSession(user);
+    }
+
+    /** Empty when the demo is off. The login page shows one button for each account. */
+    @Transactional(readOnly = true)
+    public List<DemoAccountResponse> demoAccounts() {
+        return demoEnabled ? userRepository.findDemoUsers().stream().map(DemoAccountResponse::from).toList() : List.of();
+    }
+
+    /** Needs no password. Only the sample logins can be entered this way, and only while the demo is on. */
+    @Transactional
+    public Session demoLogin(UUID userId) {
+        return userRepository.findByIdAndDemoTrue(userId)
+                .filter(user -> demoEnabled)
+                .map(this::newSession)
+                .orElseThrow(() -> ApiException.notFound("Demo account not found"));
     }
 
     @Transactional(readOnly = true)

@@ -5,6 +5,7 @@ import { api } from "../../app/api";
 import { readForm } from "../../app/readForm";
 import { useAppSelector } from "../../app/store";
 import { Button, ErrorMessage, SmallPage, Success, TextField } from "../../components/ui";
+import DemoCard from "./DemoCard";
 import { sessionStarted } from "./sessionSlice";
 
 function LoginPage() {
@@ -23,7 +24,7 @@ function LoginPage() {
   };
 
   return (
-    <SmallPage title="Log in">
+    <SmallPage title="Log in" intro={<DemoCard />}>
       {newClinicEmail && !error && <Success>Your clinic is ready. Please log in.</Success>}
       <ErrorMessage error={error} />
       <form onSubmit={submit} className="space-y-4">

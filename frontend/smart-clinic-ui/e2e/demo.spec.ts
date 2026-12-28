@@ -84,6 +84,22 @@ test("a patient goes from booking to paid invoice", async ({ page: admin, browse
   });
 });
 
+test("a visitor enters both sample clinics with one click", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Doctor at Sunrise Family Clinic" }).click();
+  await expect(page.getByRole("link", { name: /^Open visit/ })).toHaveCount(2);
+  await page.getByRole("link", { name: /^Open visit/ }).first().click();
+  await expect(page.getByRole("heading", { name: "Vitals" })).toBeVisible();
+  await page.getByRole("button", { name: "Log out" }).click();
+
+  await page.getByRole("button", { name: "Admin at Lakeside Dental Care" }).click();
+  await expect(figure(page, "Checked in")).toHaveText("2");
+  await expect(figure(page, "Money received")).toHaveText(/₹[1-9]/);
+  await page.getByRole("link", { name: "Doctors" }).click();
+  await expect(page.getByRole("cell", { name: "Dr Nikhil Shetty", exact: true })).toBeVisible();
+  await expect(page.getByText("Dr Meera Rao")).toHaveCount(0);
+});
+
 const figure = (page: Page, label: string) =>
   page.locator("dl > div").filter({ has: page.getByText(label, { exact: true }) }).locator("dd");
 

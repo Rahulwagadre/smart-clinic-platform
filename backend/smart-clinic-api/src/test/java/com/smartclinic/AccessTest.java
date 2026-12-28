@@ -101,6 +101,26 @@ class AccessTest extends ApiTest {
     }
 
     @Test
+    void passwordGuessingIsBlockedForFifteenMinutes() throws Exception {
+        TestClinic clinic = newClinic();
+        for (int i = 0; i < 10; i++) {
+            post("/auth/login", null, loginBody(clinic.email(), "wrong-password")).andExpect(status().isUnauthorized());
+        }
+        post("/auth/login", null, loginBody(clinic.email(), PASSWORD))
+                .andExpect(status().isTooManyRequests())
+                .andExpect(jsonPath("$.code").value("TOO_MANY_ATTEMPTS"));
+
+        clock.set(TestClock.MONDAY, "08:16");
+        post("/auth/login", null, loginBody(clinic.email(), PASSWORD)).andExpect(status().isOk());
+    }
+
+    @Test
+    void demoLoginsDoNotExistUnlessTheDemoIsOn() throws Exception {
+        get("/auth/demo-accounts", null).andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(0));
+        post("/auth/demo-login", null, "{\"userId\": \"00000000-0000-0000-0000-000000000001\"}").andExpect(status().isNotFound());
+    }
+
+    @Test
     void onlyKnownWebsitesMayCallTheApi() throws Exception {
         mvc.perform(options("/api/v1/auth/login")
                         .header("Origin", "http://localhost:5173").header("Access-Control-Request-Method", "POST"))
