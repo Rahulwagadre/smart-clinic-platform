@@ -1,9 +1,14 @@
 package com.smartclinic;
 
 import com.jayway.jsonpath.JsonPath;
+import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
+import org.springframework.context.annotation.Primary;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
@@ -11,6 +16,9 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
+import java.time.DayOfWeek;
+import java.time.LocalDate;
+import java.util.List;
 import java.util.UUID;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request;
@@ -20,13 +28,30 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
+@Import(ApiTest.ClockConfig.class)
 abstract class ApiTest {
 
     static final String PASSWORD = "Password123";
-    static final String MONDAY = "2030-01-07";
+    static final LocalDate MONDAY = TestClock.MONDAY;
+
+    @TestConfiguration
+    static class ClockConfig {
+        @Bean
+        @Primary
+        TestClock testClock() {
+            return new TestClock();
+        }
+    }
 
     @Autowired
     MockMvc mvc;
+    @Autowired
+    TestClock clock;
+
+    @BeforeEach
+    void resetClock() {
+        clock.reset();
+    }
 
     record TestClinic(String email, String token) {
     }
@@ -81,25 +106,62 @@ abstract class ApiTest {
         return new TestClinic(email, token);
     }
 
+    record TestStaff(String id, String email, String token) {
+    }
+
+    /** Creates a staff member and replaces their temporary password. */
+    TestStaff newStaff(TestClinic clinic, String role) throws Exception {
+        String email = newEmail();
+        ResultActions created = post("/staff", clinic.token(), """
+                {"name": "Test %s", "email": "%s", "role": "%s"}
+                """.formatted(role, email, role)).andExpect(status().isCreated());
+        String id = read(created, "$.staff.id");
+        String temporaryPassword = read(created, "$.temporaryPassword");
+
+        String firstToken = read(post("/auth/login", null, loginBody(email, temporaryPassword)), "$.token");
+        String token = read(post("/auth/change-password", firstToken, """
+                {"currentPassword": "%s", "newPassword": "%s"}
+                """.formatted(temporaryPassword, PASSWORD)).andExpect(status().isOk()), "$.token");
+        return new TestStaff(id, email, token);
+    }
+
+    /** Creates a doctor who works 09:00 to 11:00 every day, with a break from 10:00 to 10:30. */
     String newDoctor(TestClinic clinic) throws Exception {
-        return read(post("/doctors", clinic.token(), """
-                {"name": "Dr Test", "email": "doctor@example.com", "phone": "9000000001", "specialization": "General"}
-                """).andExpect(status().isCreated()), "$.id");
+        List<String> before = read(get("/doctors", clinic.token()), "$[*].id");
+        post("/staff", clinic.token(), """
+                {"name": "Dr Test", "email": "%s", "role": "DOCTOR"}
+                """.formatted(newEmail())).andExpect(status().isCreated());
+        List<String> after = read(get("/doctors", clinic.token()), "$[*].id");
+        String doctorId = after.stream().filter(id -> !before.contains(id)).findFirst().orElseThrow();
+        for (DayOfWeek day : DayOfWeek.values()) {
+            put("/doctors/" + doctorId + "/availability/" + day, clinic.token(), HOURS).andExpect(status().isOk());
+        }
+        return doctorId;
     }
 
-    void saveSettings(TestClinic clinic, int slotMinutes) throws Exception {
-        put("/clinic-settings", clinic.token(), """
-                {"slotDurationMinutes": %d, "bufferTimeMinutes": 0, "maxPatientsPerDay": 20,
-                 "startTime": "09:00", "endTime": "18:00", "workingDays": "MON,TUE,WED"}
-                """.formatted(slotMinutes)).andExpect(status().isOk());
+    String newPatient(TestClinic clinic, String name) throws Exception {
+        return read(post("/patients", clinic.token(), """
+                {"name": "%s", "phone": "9000000002"}
+                """.formatted(name)).andExpect(status().isCreated()), "$.id");
     }
 
-    void saveMondayHours(TestClinic clinic, String doctorId) throws Exception {
-        put("/doctors/" + doctorId + "/availability", clinic.token(), MONDAY_HOURS).andExpect(status().isOk());
+    ResultActions slots(TestClinic clinic, String doctorId, LocalDate date) throws Exception {
+        return get("/doctors/" + doctorId + "/slots?date=" + date, clinic.token());
     }
 
-    static final String MONDAY_HOURS = """
-            {"dayOfWeek": "MONDAY", "startTime": "09:00", "endTime": "11:00",
-             "breakStart": "10:00", "breakEnd": "10:30"}
+    String slotAt(TestClinic clinic, String doctorId, LocalDate date, String time) throws Exception {
+        List<String> ids = read(slots(clinic, doctorId, date).andExpect(status().isOk()),
+                "$[?(@.startTime == '" + time + ":00')].id");
+        return ids.getFirst();
+    }
+
+    ResultActions book(TestClinic clinic, String slotId, String patientId) throws Exception {
+        return post("/appointments", clinic.token(), """
+                {"slotId": "%s", "patientId": "%s", "reason": "Fever"}
+                """.formatted(slotId, patientId));
+    }
+
+    static final String HOURS = """
+            {"startTime": "09:00", "endTime": "11:00", "breakStart": "10:00", "breakEnd": "10:30"}
             """;
 }

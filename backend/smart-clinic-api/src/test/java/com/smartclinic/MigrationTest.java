@@ -3,58 +3,73 @@ package com.smartclinic;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.test.context.ActiveProfiles;
-
-import javax.sql.DataSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** Upgrades a database that already holds data from before tenant isolation. */
+/** Upgrades a separate database that already holds data from the first version. */
 @SpringBootTest
 @ActiveProfiles("test")
 class MigrationTest {
 
-    private static final String SCHEMA = "migration_test";
+    private static final String DATABASE = "smart_clinic_migration_test";
 
     @Autowired
-    DataSource dataSource;
-    @Autowired
-    JdbcTemplate jdbc;
+    JdbcTemplate server;
+    @Value("${spring.datasource.url}")
+    String url;
+    @Value("${spring.datasource.username}")
+    String username;
+    @Value("${spring.datasource.password}")
+    String password;
+
+    private JdbcTemplate old;
 
     @Test
-    void existingRowsGetTheirClinicAndDuplicateSlotsGo() {
-        jdbc.execute("DROP SCHEMA IF EXISTS " + SCHEMA + " CASCADE");
-        flyway("5").migrate();
-        jdbc.execute("""
-                INSERT INTO migration_test.clinics (id, name, email, phone)
+    void existingDataSurvivesTheUpgrade() {
+        server.execute("DROP DATABASE IF EXISTS " + DATABASE);
+        server.execute("CREATE DATABASE " + DATABASE);
+        old = new JdbcTemplate(new DriverManagerDataSource(
+                url.substring(0, url.lastIndexOf('/') + 1) + DATABASE, username, password));
+        migrateTo("5");
+        old.execute("""
+                INSERT INTO clinics (id, name, email, phone)
                 VALUES ('00000000-0000-0000-0000-0000000000c1', 'Old Clinic', 'old@example.com', '9');
-                INSERT INTO migration_test.users (id, clinic_id, name, email, password, role)
+                INSERT INTO users (id, clinic_id, name, email, password, role)
                 VALUES (gen_random_uuid(), '00000000-0000-0000-0000-0000000000c1', 'Admin', ' Old@Example.com', 'x', 'CLINIC_ADMIN');
-                INSERT INTO migration_test.doctors (id, clinic_id, name, email, phone, specialization)
+                INSERT INTO clinic_configurations (id, clinic_id, slot_duration_minutes, buffer_time_minutes,
+                                                   max_patients_per_day, start_time, end_time, working_days)
+                VALUES (gen_random_uuid(), '00000000-0000-0000-0000-0000000000c1', 20, 5, 30, '09:00', '18:00', 'MON');
+                INSERT INTO doctors (id, clinic_id, name, email, phone, specialization)
                 VALUES ('00000000-0000-0000-0000-0000000000d1', '00000000-0000-0000-0000-0000000000c1', 'Dr', 'd@example.com', '9', 'General');
-                INSERT INTO migration_test.doctor_availability (id, doctor_id, day_of_week, start_time, end_time)
+                INSERT INTO doctor_availability (id, doctor_id, day_of_week, start_time, end_time)
                 VALUES (gen_random_uuid(), '00000000-0000-0000-0000-0000000000d1', 'MONDAY', '09:00', '10:00');
-                INSERT INTO migration_test.appointment_slots (id, doctor_id, slot_date, start_time, end_time, booked)
+                INSERT INTO appointment_slots (id, doctor_id, slot_date, start_time, end_time, booked)
                 VALUES (gen_random_uuid(), '00000000-0000-0000-0000-0000000000d1', '2026-01-05', '09:00', '09:30', false),
                        (gen_random_uuid(), '00000000-0000-0000-0000-0000000000d1', '2026-01-05', '09:00', '09:30', true),
                        (gen_random_uuid(), '00000000-0000-0000-0000-0000000000d1', '2026-01-05', '09:30', '10:00', false);
                 """);
 
-        flyway("latest").migrate();
+        migrateTo("latest");
 
-        assertThat(jdbc.queryForObject("SELECT email FROM migration_test.users", String.class)).isEqualTo("old@example.com");
-        assertThat(count("doctor_availability WHERE clinic_id = '00000000-0000-0000-0000-0000000000c1'")).isEqualTo(1);
-        assertThat(count("appointment_slots WHERE clinic_id = '00000000-0000-0000-0000-0000000000c1'")).isEqualTo(2);
-        assertThat(count("appointment_slots WHERE start_time = '09:00' AND booked")).isEqualTo(1);
+        String clinic = " WHERE clinic_id = '00000000-0000-0000-0000-0000000000c1'";
+        assertThat(count("identity.users" + clinic + " AND email = 'old@example.com' AND active")).isEqualTo(1);
+        assertThat(count("scheduling.clinic_settings" + clinic + " AND slot_duration_minutes = 20")).isEqualTo(1);
+        assertThat(count("scheduling.doctors" + clinic + " AND active")).isEqualTo(1);
+        assertThat(count("scheduling.doctor_availability" + clinic)).isEqualTo(1);
+        assertThat(count("scheduling.appointment_slots" + clinic + " AND status = 'BOOKED'")).isEqualTo(1);
+        assertThat(count("scheduling.appointment_slots" + clinic + " AND status = 'OPEN'")).isEqualTo(1);
     }
 
-    private Flyway flyway(String target) {
-        return Flyway.configure().dataSource(dataSource).schemas(SCHEMA).target(target).load();
+    private void migrateTo(String target) {
+        Flyway.configure().dataSource(old.getDataSource()).target(target).load().migrate();
     }
 
     private int count(String fromWhere) {
-        return jdbc.queryForObject("SELECT count(*) FROM migration_test." + fromWhere, Integer.class);
+        return old.queryForObject("SELECT count(*) FROM " + fromWhere, Integer.class);
     }
 }

@@ -16,11 +16,17 @@ import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 import org.springframework.web.servlet.HandlerExceptionResolver;
+import java.util.Arrays;
 import java.util.List;
 
 @Configuration
 @EnableMethodSecurity
 public class SecurityConfig {
+
+    private static final String[] ALL_ROLES = Arrays.stream(Role.values()).map(Role::name).toArray(String[]::new);
+
+    /** Replaces the real role while a temporary password is in use, so nothing else can be opened. */
+    private static final String PASSWORD_CHANGE_ONLY = "PASSWORD_CHANGE_ONLY";
 
     @Bean
     SecurityFilterChain filterChain(HttpSecurity http,
@@ -28,14 +34,16 @@ public class SecurityConfig {
             throws Exception {
         http
             .cors(cors -> {})
-            // Tokens travel in a header, not a cookie, so CSRF does not apply.
+            // API calls use a token in a header. The only cookie is SameSite=Strict, so other sites cannot send it.
             .csrf(csrf -> csrf.disable())
             .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .authorizeHttpRequests(auth -> auth
                 .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                 .requestMatchers("/health", "/actuator/health").permitAll()
-                .requestMatchers(HttpMethod.POST, "/api/v1/clinics", "/api/v1/auth/login").permitAll()
-                .anyRequest().authenticated()
+                .requestMatchers(HttpMethod.POST, "/api/v1/clinics", "/api/v1/auth/login",
+                        "/api/v1/auth/refresh", "/api/v1/auth/logout").permitAll()
+                .requestMatchers("/api/v1/me", "/api/v1/auth/change-password").authenticated()
+                .anyRequest().hasAnyRole(ALL_ROLES)
             )
             .oauth2ResourceServer(oauth -> oauth
                 .jwt(jwt -> jwt.jwtAuthenticationConverter(roleConverter()))
@@ -54,8 +62,11 @@ public class SecurityConfig {
 
     private JwtAuthenticationConverter roleConverter() {
         JwtAuthenticationConverter converter = new JwtAuthenticationConverter();
-        converter.setJwtGrantedAuthoritiesConverter(jwt ->
-                List.of(new SimpleGrantedAuthority("ROLE_" + jwt.getClaimAsString(JwtService.ROLE))));
+        converter.setJwtGrantedAuthoritiesConverter(jwt -> {
+            boolean mustChangePassword = Boolean.TRUE.equals(jwt.getClaimAsBoolean(JwtService.MUST_CHANGE_PASSWORD));
+            String role = mustChangePassword ? PASSWORD_CHANGE_ONLY : jwt.getClaimAsString(JwtService.ROLE);
+            return List.of(new SimpleGrantedAuthority("ROLE_" + role));
+        });
         return converter;
     }
 

@@ -1,9 +1,6 @@
 package com.smartclinic;
 
-import com.smartclinic.common.security.JwtService;
-import com.smartclinic.common.security.Role;
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.annotation.Autowired;
 
 import java.util.UUID;
 
@@ -13,9 +10,6 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 class AccessTest extends ApiTest {
-
-    @Autowired
-    JwtService jwtService;
 
     @Test
     void newClinicCanSignUpAndLogIn() throws Exception {
@@ -86,16 +80,24 @@ class AccessTest extends ApiTest {
     }
 
     @Test
-    void onlyAdminsCanChangeTheSetup() throws Exception {
-        String token = jwtService.createToken(UUID.randomUUID(), UUID.randomUUID(), Role.RECEPTIONIST);
+    void eachRoleCanOnlyDoItsOwnJob() throws Exception {
+        TestClinic clinic = newClinic();
+        String doctorId = newDoctor(clinic);
+        String receptionist = newStaff(clinic, "RECEPTIONIST").token();
+        String doctor = newStaff(clinic, "DOCTOR").token();
+        String patient = """
+                {"name": "Asha", "phone": "9000000002"}
+                """;
 
-        post("/doctors", token, """
-                {"name": "Dr Test", "email": "doctor@example.com", "phone": "9000000001", "specialization": "General"}
-                """)
-                .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.code").value("FORBIDDEN"));
-        get("/clinic-settings", token).andExpect(status().isForbidden());
-        get("/doctors", token).andExpect(status().isOk());
+        for (String token : new String[]{receptionist, doctor}) {
+            get("/staff", token).andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("FORBIDDEN"));
+            put("/doctors/" + doctorId + "/availability/MONDAY", token, HOURS).andExpect(status().isForbidden());
+            put("/clinic-settings", token, "{\"slotDurationMinutes\": 15, \"bufferTimeMinutes\": 0}")
+                    .andExpect(status().isForbidden());
+            get("/doctors", token).andExpect(status().isOk());
+        }
+        post("/patients", receptionist, patient).andExpect(status().isCreated());
+        post("/patients", doctor, patient).andExpect(status().isForbidden());
     }
 
     @Test

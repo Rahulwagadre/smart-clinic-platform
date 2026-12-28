@@ -2,7 +2,7 @@
 
 A web app where each clinic registers as its own tenant and runs its appointments, visits and billing online.
 
-**Status:** in development. Clinic registration, login, clinic settings, doctors, weekly hours and slot creation work today. Patients, booking, visits and billing come next.
+**Status:** in development. Clinic registration, staff logins, doctor schedules and leave, patients, booking, rescheduling and check-in work today. Visits and billing come next.
 
 ## Run it on your computer
 
@@ -37,9 +37,19 @@ The defaults suit local development. Set these on any server:
 | --- | --- |
 | `DB_URL`, `DB_USERNAME`, `DB_PASSWORD` | PostgreSQL connection |
 | `JWT_PRIVATE_KEY` | Key that signs logins. Create one with `openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048`. Never commit it. |
-| `JWT_TTL` | How long a login lasts (default `8h`) |
+| `JWT_TTL` | How long an access token lasts (default `15m`). The website renews it by itself. |
+| `REFRESH_TOKEN_TTL` | How long a login lasts (default `7d`) |
+| `SECURE_COOKIE` | Send the login cookie only over HTTPS (default `true`). Set `false` only for local work in Safari. |
 | `CORS_ALLOWED_ORIGINS` | Website addresses allowed to call the API |
+
+## How the code is organised
+
+The API is one application with three modules: `identity` (clinics, staff, login), `scheduling` (settings, doctors, slots, appointments) and `patient`. Each module has its own database schema, and other modules may only use its events. `ModuleBoundaryTest` fails the build when code crosses that line, so each module can later become its own service.
+
+## How double booking is prevented
+
+Booking changes the slot from open to booked in one database statement that only succeeds while the slot is open. A unique rule on the appointment's slot backs it up. `AppointmentTest` sends 50 bookings for one slot at the same moment and expects exactly one to succeed.
 
 ## How clinics are kept apart
 
-The clinic ID comes only from the signed login token, never from a URL or request body. Hibernate adds it to every query on tenant tables, and the database refuses a schedule or slot whose doctor belongs to another clinic. `TenantIsolationTest` tries to cross that line on every endpoint.
+The clinic ID comes only from the signed login token, never from a URL or request body. Hibernate adds it to every query on tenant tables, and the database refuses a slot or appointment that mixes two clinics. `TenantIsolationTest` tries to cross that line on every endpoint.
