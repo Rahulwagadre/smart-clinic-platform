@@ -50,6 +50,8 @@ Then open http://localhost:5173. The script builds everything, starts all parts 
 
 To work on one service, start it from your IDE and leave the others running.
 
+[All commands](docs/commands.md) lists what else you can run: logs, Kafka, the database, monitoring, backups and tests.
+
 ### With monitoring
 
 This runs the backend in Docker as on the real server, with the dashboard. It needs about 5 GB of free memory. On Windows, run it inside WSL, after closing the windows of `run-local.cmd`.
