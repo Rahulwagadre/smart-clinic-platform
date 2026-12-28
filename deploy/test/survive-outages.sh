@@ -91,3 +91,12 @@ slot=$(request "$desk" "/doctors/$doctor_id/slots?date=$date" | jq -r '[.[] | se
 request "$desk" /appointments "{\"slotId\": \"$slot\", \"patientId\": \"$known\"}" > /dev/null
 echo "Booked a known patient without the patient service"
 docker compose start patient
+
+# People who are signed in can go on working while nobody can sign in.
+docker compose stop identity
+slot=$(request "$desk" "/doctors/$doctor_id/slots?date=$date" | jq -r '[.[] | select(.available)][0].id')
+request "$desk" /appointments "{\"slotId\": \"$slot\", \"patientId\": \"$known\"}" > /dev/null
+echo "Booked an appointment without the identity service"
+docker compose up --detach --wait
+login DOCTOR > /dev/null
+echo "Signed in again"

@@ -17,7 +17,7 @@ public class PatientListener {
         this.handler = handler;
     }
 
-    /** "patient.import" brings the patients and visits that the main API held before the split. */
+    /** "patient.import" brings the patients and visits that were in the main database before the split. */
     @KafkaListener(topics = {"patient.import", "appointment.events", "demo.events"})
     void on(ConsumerRecord<String, String> message) {
         receiver.receive(message, handler::handle);

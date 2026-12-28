@@ -19,19 +19,15 @@ spring:
       # A new service starts with the oldest event that Kafka still has.
       auto-offset-reset: earliest
 
-  security:
-    oauth2:
-      resourceserver:
-        jwt:
-          issuer-uri: smart-clinic
-          jwk-set-uri: ${JWKS_URL:http://localhost:8081/oauth2/jwks}
-
 server:
   port: ${PORT:8082}
 
 logging:
   pattern:
     correlation: "[%X{requestId:-}] "
+
+app:
+  jwks-url: ${JWKS_URL:http://localhost:8085/oauth2/jwks}
 
 management:
   endpoints:

@@ -25,13 +25,6 @@ spring:
         request.timeout.ms: 5000
         delivery.timeout.ms: 10000
 
-  security:
-    oauth2:
-      resourceserver:
-        jwt:
-          issuer-uri: smart-clinic
-          jwk-set-uri: ${JWKS_URL:http://localhost:8081/oauth2/jwks}
-
 server:
   port: ${PORT:8084}
 
@@ -40,6 +33,7 @@ logging:
     correlation: "[%X{requestId:-}] "
 
 app:
+  jwks-url: ${JWKS_URL:http://localhost:8085/oauth2/jwks}
   outbox:
     enabled: true
 

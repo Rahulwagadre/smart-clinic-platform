@@ -6,13 +6,11 @@ services:
     image: postgres:16-alpine
     restart: unless-stopped
     environment:
-      POSTGRES_DB: smart_clinic
-      POSTGRES_USER: smart_clinic
-      POSTGRES_PASSWORD: ${DB_PASSWORD:?Run setup.sh first}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Run setup.sh first}
     volumes:
       - postgres-data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD", "pg_isready", "-U", "smart_clinic", "-d", "smart_clinic"]
+      test: ["CMD", "pg_isready", "-U", "postgres"]
       interval: 5s
       timeout: 5s
       retries: 20
@@ -22,9 +20,10 @@ services:
     image: postgres:16-alpine
     environment:
       PGHOST: postgres
-      PGUSER: smart_clinic
-      PGDATABASE: smart_clinic
-      PGPASSWORD: ${DB_PASSWORD}
+      PGUSER: postgres
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      IDENTITY_DB_PASSWORD: ${IDENTITY_DB_PASSWORD:?Run setup.sh first}
+      SCHEDULING_DB_PASSWORD: ${SCHEDULING_DB_PASSWORD:?Run setup.sh first}
       BILLING_DB_PASSWORD: ${BILLING_DB_PASSWORD:?Run setup.sh first}
       NOTIFICATION_DB_PASSWORD: ${NOTIFICATION_DB_PASSWORD:?Run setup.sh first}
       PATIENT_DB_PASSWORD: ${PATIENT_DB_PASSWORD:?Run setup.sh first}
@@ -59,28 +58,46 @@ services:
       timeout: 5s
       retries: 30
 
-  # Does not wait for Kafka: without it, events are kept in the database.
-  api:
-    image: ${IMAGES:?}/smart-clinic-api:${VERSION:?Run update.sh with a version}
+  # The only service that can create a login, because only it has the private key.
+  identity:
+    image: ${IMAGES:?}/identity-service:${VERSION:?Run update.sh with a version}
     restart: unless-stopped
-    mem_limit: 768m
+    mem_limit: 512m
     environment:
-      DB_URL: jdbc:postgresql://postgres:5432/smart_clinic
-      DB_USERNAME: smart_clinic
-      DB_PASSWORD: ${DB_PASSWORD}
+      DB_URL: jdbc:postgresql://postgres:5432/identity
+      DB_USERNAME: identity
+      DB_PASSWORD: ${IDENTITY_DB_PASSWORD}
       KAFKA_SERVERS: kafka:9092
-      PATIENT_URL: http://patient:8084
       JWT_PRIVATE_KEY: ${JWT_PRIVATE_KEY:?Run setup.sh first}
       DEMO_ENABLED: ${DEMO_ENABLED:-false}
-    depends_on:
+    depends_on: &needs-database
       databases:
         condition: service_completed_successfully
+      kafka:
+        condition: service_healthy
     healthcheck: &health
-      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8081/health"]
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8085/health"]
       interval: 5s
       timeout: 5s
       retries: 30
       start_period: 20s
+
+  scheduling:
+    image: ${IMAGES}/scheduling-service:${VERSION}
+    restart: unless-stopped
+    mem_limit: 512m
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/scheduling
+      DB_USERNAME: scheduling
+      DB_PASSWORD: ${SCHEDULING_DB_PASSWORD}
+      KAFKA_SERVERS: kafka:9092
+      JWKS_URL: http://identity:8085/oauth2/jwks
+      PATIENT_URL: http://patient:8084
+      DEMO_ENABLED: ${DEMO_ENABLED:-false}
+    depends_on: *needs-database
+    healthcheck:
+      <<: *health
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8081/health"]
 
   billing:
     image: ${IMAGES}/billing-service:${VERSION}
@@ -91,12 +108,8 @@ services:
       DB_USERNAME: billing
       DB_PASSWORD: ${BILLING_DB_PASSWORD}
       KAFKA_SERVERS: kafka:9092
-      JWKS_URL: http://api:8081/oauth2/jwks
-    depends_on:
-      databases:
-        condition: service_completed_successfully
-      kafka:
-        condition: service_healthy
+      JWKS_URL: http://identity:8085/oauth2/jwks
+    depends_on: *needs-database
     healthcheck:
       <<: *health
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8083/health"]
@@ -110,12 +123,8 @@ services:
       DB_USERNAME: patient
       DB_PASSWORD: ${PATIENT_DB_PASSWORD}
       KAFKA_SERVERS: kafka:9092
-      JWKS_URL: http://api:8081/oauth2/jwks
-    depends_on:
-      databases:
-        condition: service_completed_successfully
-      kafka:
-        condition: service_healthy
+      JWKS_URL: http://identity:8085/oauth2/jwks
+    depends_on: *needs-database
     healthcheck:
       <<: *health
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8084/health"]
@@ -129,12 +138,8 @@ services:
       DB_USERNAME: notification
       DB_PASSWORD: ${NOTIFICATION_DB_PASSWORD}
       KAFKA_SERVERS: kafka:9092
-      JWKS_URL: http://api:8081/oauth2/jwks
-    depends_on:
-      databases:
-        condition: service_completed_successfully
-      kafka:
-        condition: service_healthy
+      JWKS_URL: http://identity:8085/oauth2/jwks
+    depends_on: *needs-database
     healthcheck:
       <<: *health
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8082/health"]
@@ -144,11 +149,12 @@ services:
     restart: unless-stopped
     mem_limit: 384m
     environment:
-      API_URL: http://api:8081
+      IDENTITY_URL: http://identity:8085
+      SCHEDULING_URL: http://scheduling:8081
       BILLING_URL: http://billing:8083
       PATIENT_URL: http://patient:8084
       NOTIFICATION_URL: http://notification:8082
-      JWKS_URL: http://api:8081/oauth2/jwks
+      JWKS_URL: http://identity:8085/oauth2/jwks
       CORS_ALLOWED_ORIGINS: ${SITE_ORIGIN:?Run setup.sh first}
     healthcheck:
       <<: *health
@@ -175,8 +181,8 @@ services:
     restart: unless-stopped
     environment:
       PGHOST: postgres
-      PGUSER: smart_clinic
-      PGPASSWORD: ${DB_PASSWORD}
+      PGUSER: postgres
+      PGPASSWORD: ${POSTGRES_PASSWORD}
     volumes:
       - ./backup:/scripts:ro
       - backups:/backups

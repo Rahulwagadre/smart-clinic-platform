@@ -46,7 +46,7 @@ jobs:
       - name: Build and push
         working-directory: backend
         run: |
-          for module in smart-clinic-api billing-service patient-service notification-service gateway; do
+          for module in identity-service scheduling-service billing-service patient-service notification-service gateway; do
             docker buildx build --platform linux/arm64 --build-arg "MODULE=$module" --push \
               --tag "ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/$module:${{ github.event.workflow_run.head_sha }}" .
           done
