@@ -22,7 +22,7 @@ A web app where each clinic registers as its own tenant and runs its appointment
 
 **Built with** Java 21, Spring Boot 4, Spring Cloud Gateway, OpenFeign, Resilience4j, Kafka, PostgreSQL, Hibernate, Flyway, React 19, TypeScript, Redux Toolkit, Tailwind CSS, Docker, Prometheus, Grafana, GitHub Actions, Playwright.
 
-[The architecture page](docs/architecture.md) explains the design, the decisions and their price. [The technical guide](docs/technical-guide.md) goes through every part in detail. The same app before the split is at the tag [`v1.0-monolith`](https://github.com/Rahulwagadre/smart-clinic-platform/tree/v1.0-monolith).
+[The architecture page](docs/architecture.md) explains the design, the decisions and their price. [The technical guide](docs/technical-guide.md) goes through every part in detail, and [the design patterns page](docs/design-patterns.md) lists each pattern with its problem and its code. The same app before the split is at the tag [`v1.0-monolith`](https://github.com/Rahulwagadre/smart-clinic-platform/tree/v1.0-monolith).
 
 **Status:** complete and ready to deploy. The link to the public demo follows here.
 
