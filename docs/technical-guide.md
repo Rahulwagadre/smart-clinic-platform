@@ -1,6 +1,6 @@
 # Technical guide
 
-How the Smart Clinic Platform is built, part by part. For the design in short, read [architecture.md](architecture.md) first.
+How the Smart Clinic Platform is built, part by part. For the design in short, read [architecture.md](architecture.md) first. The patterns behind it are listed in [design-patterns.md](design-patterns.md).
 
 - [Tech stack](#tech-stack)
 - [High-level design](#high-level-design)
